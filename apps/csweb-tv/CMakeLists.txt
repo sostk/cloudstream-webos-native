@@ -166,27 +166,33 @@ endif ()
 
 set(_csweb_fonts "${PROJECT_SOURCE_DIR}/assets/fonts")
 
-# Noto Emoji (monochrome, OFL-1.1), a fallback font for the symbols providers put in names and row
-# titles (⚡, 🎬, 🏏 ...): the TVs' own Noto Emoji is years old and lacks many of them. Not in git: fetched
-# from google/fonts at a pinned commit and checked against its SHA-256, with its licence beside it.
+# Fallback fonts for characters the TVs' fonts lack, both OFL-1.1. Not in git: fetched from google/fonts at
+# a pinned commit and checked against their SHA-256, each in its own folder with its licence beside it.
+# - Noto Emoji (monochrome): the symbols providers put in names and row titles (⚡, 🎬, 🏏 ...); the TVs' own
+#   Noto Emoji is years old and lacks many of them.
+# - Noto Sans Math: the "bold" letters some providers write names in (CineStream's source names are
+#   Mathematical Sans-Serif Bold, U+1D5D4..., #53), as Android shows them with its own math font.
 set(_csweb_emoji "${CMAKE_CURRENT_BINARY_DIR}/emoji-font")
-set(_csweb_emoji_base "https://raw.githubusercontent.com/google/fonts/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/notoemoji")
-foreach (_f "NotoEmoji%5Bwght%5D.ttf|NotoEmoji.ttf|de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551"
-            "OFL.txt|OFL.txt|500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b")
+set(_csweb_math "${CMAKE_CURRENT_BINARY_DIR}/math-font")
+set(_csweb_fonts_base "https://raw.githubusercontent.com/google/fonts/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl")
+foreach (_f "notoemoji/NotoEmoji%5Bwght%5D.ttf|${_csweb_emoji}/NotoEmoji.ttf|de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551"
+            "notoemoji/OFL.txt|${_csweb_emoji}/OFL.txt|500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b"
+            "notosansmath/NotoSansMath-Regular.ttf|${_csweb_math}/NotoSansMath-Regular.ttf|3f495fe933c06786e4d5f6d86b8ee70b6753a68ee3b9d87528726de0f6e2c47d"
+            "notosansmath/OFL.txt|${_csweb_math}/OFL.txt|403a95275b469061b7d4371c328e0ada3bc7d63328abe2e88aad5cd243b2fe21")
     string(REPLACE "|" ";" _f "${_f}")
     list(GET _f 0 _src)
     list(GET _f 1 _dst)
     list(GET _f 2 _sha)
     foreach (_attempt 1 2 3)
-        file(DOWNLOAD "${_csweb_emoji_base}/${_src}" "${_csweb_emoji}/${_dst}" EXPECTED_HASH SHA256=${_sha} STATUS _st)
+        file(DOWNLOAD "${_csweb_fonts_base}/${_src}" "${_dst}" EXPECTED_HASH SHA256=${_sha} STATUS _st)
         list(GET _st 0 _code)
         if (_code EQUAL 0)
             break()
         endif ()
-        message(WARNING "CSWeb TV: ${_dst} download attempt ${_attempt} failed: ${_st}")
+        message(WARNING "CSWeb TV: ${_src} download attempt ${_attempt} failed: ${_st}")
     endforeach ()
     if (NOT _code EQUAL 0)
-        message(FATAL_ERROR "CSWeb TV: could not fetch ${_dst} (${_st})")
+        message(FATAL_ERROR "CSWeb TV: could not fetch ${_src} (${_st})")
     endif ()
 endforeach ()
 set(_csweb_icons "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons")
@@ -196,11 +202,12 @@ add_custom_command(TARGET csweb-tv POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_csweb_icons}" "$<TARGET_FILE_DIR:csweb-tv>/icons"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_csweb_brand}" "$<TARGET_FILE_DIR:csweb-tv>/brand"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_csweb_emoji}" "$<TARGET_FILE_DIR:csweb-tv>/emoji-font"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_csweb_math}" "$<TARGET_FILE_DIR:csweb-tv>/math-font"
         VERBATIM)
 
 set(_csweb_runtimes)
 set(_csweb_bundled_libs ${WNK_FFMPEG_RUNTIME_LIBS})
-set(_csweb_extra_dirs "${_csweb_fonts}" "${_csweb_icons}" "${_csweb_brand}" "${_csweb_emoji}")
+set(_csweb_extra_dirs "${_csweb_fonts}" "${_csweb_icons}" "${_csweb_brand}" "${_csweb_emoji}" "${_csweb_math}")
 if (NOT CSWEB_LEGACY)
     if (WNK_WEBOS AND EXISTS "${_csweb_root}/runtime/dist/runtime-aarch64/lib/ld-musl-aarch64.so.1")
         list(APPEND _csweb_runtimes "${_csweb_root}/runtime/dist/runtime-aarch64")
@@ -291,6 +298,14 @@ if (WNK_BUILD_TESTS)
     target_link_libraries(csweb_test_pill_button PRIVATE wnk_app)
     target_compile_definitions(csweb_test_pill_button PRIVATE CSWEB_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
     add_test(NAME csweb.pill_button COMMAND csweb_test_pill_button)
+    add_executable(csweb_test_fallback_fonts tests/test_fallback_fonts.cpp)
+    target_include_directories(csweb_test_fallback_fonts PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit")
+    target_compile_definitions(csweb_test_fallback_fonts PRIVATE
+            CSWEB_MATH_FONT="${_csweb_math}/NotoSansMath-Regular.ttf"
+            CSWEB_EMOJI_FONT="${_csweb_emoji}/NotoEmoji.ttf"
+            CSWEB_APP_FONT="${_csweb_fonts}/AtkinsonHyperlegible-Regular.ttf")
+    target_link_libraries(csweb_test_fallback_fonts PRIVATE wnk_render)
+    add_test(NAME csweb.fallback_fonts COMMAND csweb_test_fallback_fonts)
     foreach (t link_priority merged_source sniffing_source subtitle_file)
         add_executable(csweb_test_${t} tests/test_${t}.cpp)
         target_include_directories(csweb_test_${t} PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit")
