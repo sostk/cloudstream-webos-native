@@ -75,6 +75,7 @@ class PlayerScreen : public wnk::ui::Screen {
     void no_links(const std::string &why, bool link_hints = true);
     void stop_playback();
     void show_controls();
+    void update_video_area();
     void open_sources(wnk::ui::Ui &ui);
     void open_subtitles(wnk::ui::Ui &ui);
     void open_audio(wnk::ui::Ui &ui);
@@ -136,6 +137,9 @@ class PlayerScreen : public wnk::ui::Screen {
     wnk::ui::Row *bar_badge_row_ = nullptr;
     SeekBar *progress_ = nullptr;
     PillButton *pause_ = nullptr;
+    PillButton *fit_ = nullptr;
+    bool fit_to_screen_ = true;
+    int video_width_ = 0, video_height_ = 0;
     wnk::ui::Spinner *spinner_ = nullptr;
     double last_input_ms_ = 0;
     bool was_playing_ = false;               // the previous frame's state was Playing
