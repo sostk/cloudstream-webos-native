@@ -138,7 +138,7 @@ class PlayerScreen : public wnk::ui::Screen {
     SeekBar *progress_ = nullptr;
     PillButton *pause_ = nullptr;
     PillButton *fit_ = nullptr;
-    bool fit_to_screen_ = true;
+    int scale_mode_ = 0;  // 0 = Fit, 1 = Fill, 2 = Zoom
     int video_width_ = 0, video_height_ = 0;
     wnk::ui::Spinner *spinner_ = nullptr;
     double last_input_ms_ = 0;
