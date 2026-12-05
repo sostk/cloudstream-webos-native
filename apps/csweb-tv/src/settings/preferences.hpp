@@ -38,7 +38,8 @@ inline constexpr const char *kShowCast = "show_cast_in_details_key";
 inline constexpr const char *kSubtitleLang = "subs_auto_select";
 inline constexpr const char *kSubtitleSize = "csweb_subtitle_size";  // percent of the default size
 inline constexpr const char *kSubtitleBox = "csweb_subtitle_box";  // dark box instead of an outline
-inline constexpr const char *kFitToScreen = "csweb_fit_to_screen";  // preserve the full video inside the screen
+inline constexpr const char *kFitToScreen = "csweb_fit_to_screen";  // legacy Fit/Fill preference
+inline constexpr const char *kVideoScaleMode = "csweb_video_scale_mode";  // 0 = Fit, 1 = Fill, 2 = Zoom
 inline constexpr const char *kPreferDolbyVision = "csweb_prefer_dolby_vision";  // prioritize Dolby Vision streams
 inline constexpr const char *kPreferDolbyAtmos = "csweb_prefer_dolby_atmos";    // prioritize Dolby Atmos streams
 inline constexpr const char *kDns = "dns_key";  // DNS over HTTPS (SettingsGeneral), CloudStream's dns_pref_values
