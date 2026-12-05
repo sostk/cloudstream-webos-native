@@ -35,9 +35,9 @@ constexpr double kControlsHideMs = 4000;
 constexpr const char *kCat = "csweb";
 
 // Calculate a centered destination rectangle in the 16:9 webOS video canvas.
-// Fit keeps the complete decoded frame visible. Fill covers the canvas while
-// preserving aspect ratio; the excess rectangle is clipped by the display.
-wnk::Rect video_area(int video_width, int video_height, bool fit) {
+// Fit keeps the complete decoded frame visible. Fill covers the canvas. Zoom
+// applies an additional centered enlargement; it does not detect black bars.
+wnk::Rect video_area(int video_width, int video_height, int mode) {
     constexpr float screen_width = 1920.0f;
     constexpr float screen_height = 1080.0f;
     if (video_width <= 0 || video_height <= 0) return {0, 0, screen_width, screen_height};
@@ -47,7 +47,7 @@ wnk::Rect video_area(int video_width, int video_height, bool fit) {
 
     float width = screen_width;
     float height = screen_height;
-    if (fit) {
+    if (mode == 0) {
         if (aspect > screen_aspect) {
             height = screen_width / aspect;
         } else {
@@ -59,6 +59,11 @@ wnk::Rect video_area(int video_width, int video_height, bool fit) {
         } else {
             height = screen_width / aspect;
         }
+    }
+    if (mode == 2) {
+        constexpr float zoom = 1.20f;
+        width *= zoom;
+        height *= zoom;
     }
     return {(screen_width - width) * 0.5f, (screen_height - height) * 0.5f, width, height};
 }
@@ -94,7 +99,9 @@ std::string track_name(const TrackInfo &t) {
 
 PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
     : Screen(target.title), s_(s), target_(std::move(target)) {
-    fit_to_screen_ = s_.settings->get_bool(settings::kFitToScreen, true);
+    scale_mode_ = static_cast<int>(s_.settings->get_int(settings::kVideoScaleMode,
+                                                        s_.settings->get_bool(settings::kFitToScreen, true) ? 0 : 1));
+    if (scale_mode_ < 0 || scale_mode_ > 2) scale_mode_ = 0;
     name = "player";
     subs_view_ = &add<SubtitleView>();
     subs_view_->set_width(Dim::fill()).set_height(Dim::fill());
@@ -164,16 +171,18 @@ PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
         .name = "player.subtitles";
     buttons.add<PillButton>("Audio", "audio", PillButton::Style::Glass, [this](Ui &ui) { open_audio(ui); }, 64).name =
         "player.audio";
-    fit_ = &buttons.add<PillButton>(fit_to_screen_ ? "Fit screen" : "Fill screen", "aspect", PillButton::Style::Glass,
-                                    [this](Ui &) {
-                                        fit_to_screen_ = !fit_to_screen_;
-                                        s_.settings->set(settings::kFitToScreen, fit_to_screen_);
-                                        fit_->set_text(fit_to_screen_ ? "Fit screen" : "Fill screen");
-                                        fit_->accessible_label = fit_to_screen_ ? "Video scaling: fit screen" : "Video scaling: fill screen";
+    auto scale_label = [this]() { return scale_mode_ == 0 ? "Fit screen" : scale_mode_ == 1 ? "Fill screen" : "Zoom"; };
+    fit_ = &buttons.add<PillButton>(scale_label(), "aspect", PillButton::Style::Glass,
+                                    [this, scale_label](Ui &) {
+                                        scale_mode_ = (scale_mode_ + 1) % 3;
+                                        s_.settings->set(settings::kVideoScaleMode, scale_mode_);
+                                        s_.settings->set(settings::kFitToScreen, scale_mode_ == 0);
+                                        fit_->set_text(scale_label());
+                                        fit_->accessible_label = "Video scaling: " + std::string(scale_label());
                                         update_video_area();
                                     }, 64);
     fit_->name = "player.fit_screen";
-    fit_->accessible_label = fit_to_screen_ ? "Video scaling: fit screen" : "Video scaling: fill screen";
+    fit_->accessible_label = "Video scaling: " + std::string(scale_label());
     next_ = &buttons.add<PillButton>("Next episode", "skip", PillButton::Style::Glass, [this](Ui &ui) { play_next(ui); }, 64);
     next_->name = "player.next";
     next_->set_visible(!target_.queue.empty());
@@ -639,7 +648,7 @@ void PlayerScreen::populate_quality_badges(const runtime::Link &link, const wnk:
 
 void PlayerScreen::update_video_area() {
     if (!controller_) return;
-    controller_->set_video_area(video_area(video_width_, video_height_, fit_to_screen_));
+    controller_->set_video_area(video_area(video_width_, video_height_, scale_mode_));
 }
 
 void PlayerScreen::show_controls() {
