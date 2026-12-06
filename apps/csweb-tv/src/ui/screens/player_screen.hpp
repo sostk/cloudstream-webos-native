@@ -19,6 +19,7 @@
 
 #include "app/router.hpp"
 #include "player/link_priority.hpp"
+#include "player/media_factory.hpp"
 #include "player/subtitle_file.hpp"
 #include "settings/proxy_rules.hpp"
 #include "runtime/runtime_types.hpp"
@@ -77,7 +78,10 @@ class PlayerScreen : public wnk::ui::Screen {
     void show_controls();
     void open_sources(wnk::ui::Ui &ui);
     void open_subtitles(wnk::ui::Ui &ui);
-    void open_audio(wnk::ui::Ui &ui);
+    // CloudStream's Tracks dialog (player_select_tracks): the stream's video qualities, then its audio.
+    void open_tracks(wnk::ui::Ui &ui);
+    // Plays the current link again with `q` (automatic when empty), where it was.
+    void set_quality(wnk::ui::Ui &ui, player::PinnedQuality q);
     void select_external_subtitle(wnk::ui::Ui &ui, size_t index);
     void auto_select_subtitles();
     void open_subtitle_delay(wnk::ui::Ui &ui);
@@ -103,6 +107,9 @@ class PlayerScreen : public wnk::ui::Screen {
 
     std::unique_ptr<wnk::media::PlaybackController> controller_;
     std::vector<wnk::media::TrackInfo> tracks_;
+    std::vector<wnk::media::VideoVariant> variants_;  // the adaptive stream's qualities
+    player::PinnedQuality quality_;                     // picked in Tracks; reset for another link
+    int64_t reopen_at_us_ = wnk::media::kNoTime;        // where to continue after a quality change
     int external_sub_ = -1;  // index into subtitles_ when a plugin subtitle file is shown
     std::vector<std::shared_ptr<const wnk::media::SubtitleCue>> external_cues_;
     int64_t sub_delay_us_ = 0;     // positive: subtitles later

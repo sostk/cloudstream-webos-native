@@ -132,8 +132,8 @@ PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
     src.name = "player.sources";
     buttons.add<PillButton>("Subtitles", "subtitles", PillButton::Style::Glass, [this](Ui &ui) { open_subtitles(ui); }, 64)
         .name = "player.subtitles";
-    buttons.add<PillButton>("Audio", "audio", PillButton::Style::Glass, [this](Ui &ui) { open_audio(ui); }, 64).name =
-        "player.audio";
+    buttons.add<PillButton>("Tracks", "audio", PillButton::Style::Glass, [this](Ui &ui) { open_tracks(ui); }, 64).name =
+        "player.tracks";
     next_ = &buttons.add<PillButton>("Next episode", "skip", PillButton::Style::Glass, [this](Ui &ui) { play_next(ui); }, 64);
     next_->name = "player.next";
     next_->set_visible(!target_.queue.empty());
@@ -295,6 +295,7 @@ void PlayerScreen::play_link(Ui &ui, size_t index) {
         proxy_retry_index_ = index;
         proxy_retries_ = 0;
     }
+    if (index != current_) quality_ = {};  // a track override belongs to one stream
     current_ = index;
     playback_start_ms_ = 0;
     populate_quality_badges(links_[index], nullptr);
@@ -404,6 +405,7 @@ void PlayerScreen::open_link(Ui &ui, const runtime::Link &link, const std::strin
     WNK_LOGI(kCat, "playing link %zu: %s %s (%s)", current_, link.name.c_str(), runtime::quality_label(link.quality).c_str(),
              player::is_adaptive(link) ? "adaptive" : "ffmpeg");
     tracks_.clear();
+    variants_.clear();
     loading_view_->set_visible(false);
     bar_->set_visible(true);
     source_->set_text(link_label(link));
@@ -415,7 +417,8 @@ void PlayerScreen::open_link(Ui &ui, const runtime::Link &link, const std::strin
         http = std::make_shared<net::ProxiedTransport>(http, proxy);
     }
     controller_ = std::make_unique<PlaybackController>(player::make_source(link, http, s_.device,
-                                                                           settings::preferred_max_height(*s_.settings)),
+                                                                           settings::preferred_max_height(*s_.settings),
+                                                                           quality_),
                                                        player::make_backend(s_.device),
                                                        s_.ctx->dispatcher(), PlaybackOptions{});
     controller_->set_state_callback(core::guarded(life_.weak(), [this](PlayState from, PlayState to, const PlaybackSnapshot &snap) {
@@ -426,6 +429,12 @@ void PlayerScreen::open_link(Ui &ui, const runtime::Link &link, const std::strin
             if (playback_start_ms_ == 0 && this->ui()) playback_start_ms_ = this->ui()->now_ms();
             if (current_ < links_.size()) populate_quality_badges(links_[current_], &snap);
             controller_->set_video_area({0, 0, 1920, 1080});
+            variants_ = snap.info.video_variants;
+            if (reopen_at_us_ != kNoTime) {
+                // Opened again for another quality: continue there (a live stream rejoins its edge).
+                if (snap.info.duration_us != kNoTime) controller_->seek(reopen_at_us_);
+                reopen_at_us_ = kNoTime;
+            }
             // GeneratorPlayer.getPos: continue where the viewer stopped (not past 95 %).
             if (!resumed_) {
                 resumed_ = true;
@@ -872,25 +881,88 @@ int64_t PlayerScreen::seek_us(bool controls_hidden) const {
     return (s > 0 && s <= 600 ? s : 10) * 1000000LL;
 }
 
-void PlayerScreen::open_audio(Ui &ui) {
+namespace {
+// "1080p · 5.2 Mbps", as CloudStream names a video track by its height (and bitrate when sizes repeat).
+std::string variant_name(const VideoVariant &v) {
+    char rate[32];
+    std::snprintf(rate, sizeof rate, "%.1f Mbps", static_cast<double>(v.bandwidth) / 1e6);
+    std::string name = v.height > 0 ? std::to_string(v.height) + "p" : std::string("Unknown size");
+    if (v.frame_rate > 30.5) name += std::to_string(static_cast<int>(v.frame_rate + 0.5));
+    if (v.bandwidth > 0) name += std::string(" · ") + rate;
+    return name;
+}
+}  // namespace
+
+void PlayerScreen::open_tracks(Ui &ui) {
     if (!controller_) return;
     const PlaybackSnapshot snap = controller_->snapshot();
-    auto d = std::make_unique<GlassDialog>("Audio");
+    auto d = std::make_unique<GlassDialog>("Tracks");
     Dialog *dlg = d.get();
+    auto &scroll = d->body().add<ScrollView>();
+    scroll.set_height(Dim::fixed(560));
+    auto &list = scroll.add<Column>(8);
+    View *focus = nullptr;
+    // Video: the stream's qualities. The TV's panel limits what is offered (as the automatic choice).
+    const int cap = s_.device.uhd_panel == true ? 2160 : 1080;
+    std::vector<VideoVariant> shown;
+    for (const VideoVariant &v : variants_) {
+        if (v.height <= cap) shown.push_back(v);
+    }
+    list.add<Label>("Video").set_muted(true);
+    if (shown.size() > 1) {
+        const TrackInfo *playing = snap.info.best(TrackType::Video);
+        auto &autob = list.add<PillButton>(
+            !quality_.pinned() && playing && playing->height > 0 ? "Auto (" + std::to_string(playing->height) + "p)" : "Auto",
+            quality_.pinned() ? "" : "check", PillButton::Style::Glass, [this, dlg](Ui &u) {
+                dlg->dismiss(u);
+                if (quality_.pinned()) set_quality(u, {});
+            }, 60);
+        autob.name = "tracks.video.auto";
+        if (!quality_.pinned()) focus = &autob;
+        for (size_t i = 0; i < shown.size(); ++i) {
+            const VideoVariant v = shown[i];
+            const bool on = quality_.pinned() && quality_.height == v.height && quality_.bandwidth == v.bandwidth;
+            auto &b = list.add<PillButton>(variant_name(v), on ? "check" : "", PillButton::Style::Glass, [this, dlg, v](Ui &u) {
+                dlg->dismiss(u);
+                const player::PinnedQuality q{v.height, v.bandwidth};
+                if (q.height != quality_.height || q.bandwidth != quality_.bandwidth) set_quality(u, q);
+            }, 60);
+            b.name = "tracks.video." + std::to_string(i);
+            if (on) focus = &b;
+        }
+    } else {
+        list.add<Label>("This stream has one quality. Other qualities may be listed under Sources.").set_muted(true);
+    }
+    list.add<Label>("Audio").set_muted(true);
     size_t count = 0;
     for (const TrackInfo &t : tracks_) {
         if (t.type != TrackType::Audio) continue;
         ++count;
         const int index = t.index;
-        d->body().add<PillButton>(track_name(t), index == snap.audio_track ? "check" : "", PillButton::Style::Glass,
-                                  [this, dlg, index](Ui &u) {
-                                      if (controller_) controller_->set_audio_track(index);
-                                      dlg->dismiss(u);
-                                  }, 60);
+        auto &b = list.add<PillButton>(track_name(t), index == snap.audio_track ? "check" : "", PillButton::Style::Glass,
+                                       [this, dlg, index](Ui &u) {
+                                           if (controller_) controller_->set_audio_track(index);
+                                           dlg->dismiss(u);
+                                       }, 60);
+        b.name = "tracks.audio." + std::to_string(count - 1);
+        if (!focus) focus = &b;
     }
-    if (count == 0) d->body().add<Label>("No audio tracks to choose from.").set_muted(true);
+    if (count == 0) list.add<Label>("No audio tracks to choose from.").set_muted(true);
     d->add_button("Close");
     ui.show_dialog(std::move(d));
+    if (focus) ui.focus(focus);
+}
+
+void PlayerScreen::set_quality(Ui &ui, player::PinnedQuality q) {
+    if (current_ >= links_.size() || !controller_) return;
+    WNK_LOGI(kCat, "player: quality %s", q.pinned() ? (std::to_string(q.height) + "p").c_str() : "auto");
+    const int64_t at = controller_->snapshot().position_us;
+    quality_ = q;
+    reopen_at_us_ = at;
+    save_position();
+    const std::string proxy = proxy_in_use_, country = proxy_country_;
+    stop_playback();  // the decoder is released before the new player asks for it
+    open_link(ui, links_[current_], proxy, country);
 }
 
 void PlayerScreen::save_position() {

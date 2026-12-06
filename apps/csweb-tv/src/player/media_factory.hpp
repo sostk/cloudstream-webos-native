@@ -22,8 +22,16 @@
 namespace csweb::player {
 
 std::unique_ptr<wnk::media::MediaBackend> make_backend(const wnk::media::DeviceMediaCaps &device);
+// A quality picked in the player's Tracks dialog: that video rendition, held (no bitrate switching).
+// Empty (height 0): automatic.
+struct PinnedQuality {
+    int height = 0;
+    int64_t bandwidth = 0;
+    bool pinned() const { return height > 0; }
+};
 std::unique_ptr<wnk::media::MediaSource> make_source(const runtime::Link &link, std::shared_ptr<wnk::net::HttpTransport> http,
-                                                     const wnk::media::DeviceMediaCaps &device, int max_height = 2160);
+                                                     const wnk::media::DeviceMediaCaps &device, int max_height = 2160,
+                                                     PinnedQuality quality = {});
 bool is_adaptive(const runtime::Link &link);
 // The content key of a ClearKey link (normalised to hex), empty otherwise.
 wnk::media::ContentKeys clearkey_keys(const runtime::Link &link);

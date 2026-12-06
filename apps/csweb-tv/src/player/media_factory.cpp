@@ -94,11 +94,11 @@ ContentKeys clearkey_keys(const runtime::Link &link) {
 }
 
 std::unique_ptr<MediaSource> make_source(const runtime::Link &link, std::shared_ptr<wnk::net::HttpTransport> http,
-                                         const DeviceMediaCaps &device, int max_height) {
+                                         const DeviceMediaCaps &device, int max_height, PinnedQuality quality) {
     wnk::net::Headers headers;
     for (auto &h : link_headers(link)) headers.push_back(std::move(h));
     const ContentKeys keys = clearkey_keys(link);
-    auto make_adaptive = [link, http, device, max_height, headers, keys]() -> std::unique_ptr<MediaSource> {
+    auto make_adaptive = [link, http, device, max_height, quality, headers, keys]() -> std::unique_ptr<MediaSource> {
         AdaptiveSourceOptions o;
         o.keys = keys;
         if (link.drm && link.drm->clearkey()) {
@@ -113,6 +113,12 @@ std::unique_ptr<MediaSource> make_source(const runtime::Link &link, std::shared_
         if (device.hevc == false) o.video_codecs.erase(o.video_codecs.begin());
         if (device.uhd_panel != true) o.max_height = 1080;
         if (max_height > 0 && max_height < o.max_height) o.max_height = max_height;
+        if (quality.pinned()) {
+            // CloudStream's Tracks dialog sets a track override: that rendition and no other.
+            o.max_height = quality.height;
+            o.max_bandwidth = quality.bandwidth;
+            o.adaptive_bitrate = false;
+        }
         o.dolby_vision = device.dolby_vision == true;
         return std::make_unique<AdaptiveSource>(o);
     };
