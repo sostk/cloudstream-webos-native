@@ -310,10 +310,53 @@ public final class CompatTest {
         eq("plugin layout id via app context not found (as on Android)", true, threw);
     }
 
+    /** Settings views built and styled in code (LiveTGTV + M3U PLAYER, issue #55): the styling is kept or ignored, the content described. */
+    static void styledViews() {
+        HeadlessContext ctx = new HeadlessContext(new File(System.getProperty("java.io.tmpdir")), "styled");
+        android.widget.LinearLayout root = new android.widget.LinearLayout(ctx);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        android.graphics.drawable.GradientDrawable card = new android.graphics.drawable.GradientDrawable();
+        card.setColor(0xFF1F1F26);
+        card.setCornerRadius(16f);
+        card.setStroke(1, 0xFF2A2A33);
+        card.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        root.setBackground(card);
+        eq("gradient kept", android.graphics.drawable.GradientDrawable.OVAL,
+                ((android.graphics.drawable.GradientDrawable) root.getBackground()).getShape());
+        android.widget.TextView title = new android.widget.TextView(ctx);
+        title.setText("Playlists");
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setLineSpacing(2f, 1f);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        eq("bold typeface", true, title.getTypeface().isBold());
+        eq("ellipsize kept", android.text.TextUtils.TruncateAt.END, title.getEllipsize());
+        root.addView(title);
+        android.widget.EditText url = new android.widget.EditText(ctx);
+        url.setHint("M3U URL");
+        url.setHintTextColor(0xFF6E6E78);
+        root.addView(url, new android.widget.LinearLayout.LayoutParams(-1, -2, 1.0f));
+        android.widget.Button add = new android.widget.Button(ctx);
+        add.setText("Add playlist");
+        add.setTransformationMethod(null);
+        add.setStateListAnimator(null);
+        add.setOnClickListener(v -> {});
+        add.setOnFocusChangeListener((v, focused) -> {});
+        root.addView(add);
+        android.app.Dialog d = new android.app.Dialog(ctx);
+        d.setContentView(root);
+        eq("styled sheet described", "{\"title\":null,\"cancelable\":true,\"view\":{\"key\":\"v0\",\"type\":\"column\",\"children\":["
+                + "{\"key\":\"v1\",\"type\":\"label\",\"text\":\"Playlists\"},"
+                + "{\"key\":\"v2\",\"type\":\"text-field\",\"input\":\"text\",\"hint\":\"M3U URL\",\"value\":\"\"},"
+                + "{\"key\":\"v3\",\"type\":\"button\",\"text\":\"Add playlist\"}]}}",
+                MiniJson.encode(org.csweb.compat.ui.DialogProtocol.describe(d)));
+        eq("TextUtils.isEmpty", true, android.text.TextUtils.isEmpty(""));
+    }
+
     public static void main(String[] args) throws Exception {
         resources();
         ui();
         settingsSheetViews();
+        styledViews();
         looper();
         bitmaps();
         deviceLoginSheet();

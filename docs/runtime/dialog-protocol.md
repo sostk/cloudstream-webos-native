@@ -1,6 +1,6 @@
 # Plugin dialog protocol
 
-Status 2026-11-16. Implemented by `runtime/android-compat` (`android.app.AlertDialog`, `android.os.Looper`, `android.view.*`,
+Status 2026-12-07. Implemented by `runtime/android-compat` (`android.app.AlertDialog`, `android.os.Looper`, `android.view.*`,
 `android.widget.*`, `org.csweb.compat.ui.DialogProtocol`) and `runtime/csloader` (`--op settings`,
 `--ui stdin`). Host tests: `runtime/android-compat/test/CompatTest.java` (`ui()`).
 
@@ -31,6 +31,8 @@ unchanged; only the Android framework classes underneath it are headless.
 | `CookieManager.getInstance().removeAllCookies(…)`, `flush()` | the WebView cookie store is always empty (there is no WebView); clearing it succeeds |
 | A plugin without settings (`openSettings` is null) | `unsupported` event "plugin has no settings"; the app says "This plugin has no settings." |
 | `openSettings` casting its context to an Activity type (`context as AppCompatActivity`) | called again with a headless instance of that type (see below) |
+| `openSettings` with a safe cast (`(ctx as? AppCompatActivity)?.let { … }`) that shows nothing without an Activity (LiveTGTV + M3U PLAYER, issue #55) | called again with a headless `AppCompatActivity`, CloudStream's MainActivity type |
+| Styling set in code: `GradientDrawable` backgrounds, `Typeface`, `setHintTextColor`, `setLineSpacing`, `setEllipsize`, `setTransformationMethod`, `setStateListAnimator`, `setOnFocusChangeListener` | kept or ignored; the app styles the dialog itself |
 | `Resources.getDrawable` / `ResourcesCompat.getDrawable` | a named placeholder that views keep; nothing is drawn |
 | `Toast.makeText(…).show()` | `toast` event |
 | Custom view classes, other AndroidX/Material views, `<include>`, `<fragment>`, other `DialogFragment`s and fragment transactions, `PreferenceFragment` | reported `unsupported` (named API) or failing with the Android error, which the app shows as "an Android screen CSWeb TV cannot show yet" when it names an Activity type |

@@ -10,6 +10,10 @@ public class View {
     public static final int NO_ID = -1;
     public static final int VISIBLE = 0x0, INVISIBLE = 0x4, GONE = 0x8;
 
+    public interface OnFocusChangeListener {
+        void onFocusChange(View v, boolean hasFocus);
+    }
+
     public interface OnClickListener {
         void onClick(View v);
     }
@@ -33,6 +37,8 @@ public class View {
     private ViewParent parent;
     private ViewGroup.LayoutParams layoutParams;
     private OnClickListener onClick;
+    private OnFocusChangeListener onFocusChange;
+    private android.animation.StateListAnimator stateListAnimator;
     private int paddingLeft, paddingTop, paddingRight, paddingBottom;
     private android.graphics.drawable.Drawable background;
     private CharSequence contentDescription;
@@ -143,6 +149,24 @@ public class View {
     }
 
     public void setBackgroundColor(int color) {}
+
+    /** Kept, never run: nothing animates in the headless runtime. */
+    public void setStateListAnimator(android.animation.StateListAnimator animator) {
+        stateListAnimator = animator;
+    }
+
+    public android.animation.StateListAnimator getStateListAnimator() {
+        return stateListAnimator;
+    }
+
+    /** Kept, never called: the native app moves focus through its own views. */
+    public void setOnFocusChangeListener(OnFocusChangeListener l) {
+        onFocusChange = l;
+    }
+
+    public OnFocusChangeListener getOnFocusChangeListener() {
+        return onFocusChange;
+    }
 
     public void setBackgroundResource(int resid) {}
 
