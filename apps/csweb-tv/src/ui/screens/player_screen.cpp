@@ -70,12 +70,6 @@ wnk::Rect video_area(int video_width, int video_height, int mode) {
         constexpr float fill_strength = 0.75f;
         width += (fill_width - fit_width) * fill_strength;
         height += (fill_height - fit_height) * fill_strength;
-    } else if (mode == 2) {
-        width = fill_width;
-        height = fill_height;
-        constexpr float zoom = 1.20f;
-        width *= zoom;
-        height *= zoom;
     }
     return {(screen_width - width) * 0.5f, (screen_height - height) * 0.5f, width, height};
 }
@@ -183,10 +177,10 @@ PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
         .name = "player.subtitles";
     buttons.add<PillButton>("Audio", "audio", PillButton::Style::Glass, [this](Ui &ui) { open_audio(ui); }, 64).name =
         "player.audio";
-    auto scale_label = [this]() { return scale_mode_ == 0 ? "Fit screen" : scale_mode_ == 1 ? "Fill screen" : "Zoom"; };
+    auto scale_label = [this]() { return scale_mode_ == 0 ? "Fit screen" : "Fill screen"; };
     fit_ = &buttons.add<PillButton>(scale_label(), "aspect", PillButton::Style::Glass,
                                     [this, scale_label](Ui &) {
-                                        scale_mode_ = (scale_mode_ + 1) % 3;
+                                        scale_mode_ = (scale_mode_ + 1) % 2;
                                         s_.settings->set(settings::kVideoScaleMode, scale_mode_);
                                         s_.settings->set(settings::kFitToScreen, scale_mode_ == 0);
                                         fit_->set_text(scale_label());
