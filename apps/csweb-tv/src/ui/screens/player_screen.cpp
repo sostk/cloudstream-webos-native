@@ -67,7 +67,7 @@ wnk::Rect video_area(int video_width, int video_height, int mode) {
     float width = fit_width;
     float height = fit_height;
     if (mode == 1) {
-        constexpr float fill_strength = 0.85f;
+        constexpr float fill_strength = 0.75f;
         width += (fill_width - fit_width) * fill_strength;
         height += (fill_height - fit_height) * fill_strength;
     } else if (mode == 2) {
