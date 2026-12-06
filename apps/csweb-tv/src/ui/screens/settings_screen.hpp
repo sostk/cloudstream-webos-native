@@ -17,6 +17,7 @@
 
 #include "app/router.hpp"
 
+#include "wnk/async/async.hpp"
 #include "wnk/ui/navigation.hpp"
 
 namespace wnk::ui {
@@ -38,12 +39,18 @@ class SettingsScreen : public wnk::ui::Screen {
     void open_proxies(wnk::ui::Ui &ui, const std::string &focus = {});
     void open_proxy_rule(wnk::ui::Ui &ui, const std::string &provider);
     void open_personal_proxy(wnk::ui::Ui &ui, const std::string &provider, const settings::ProxyRule &cur);
+    // About → Check for updates (issue #59): the latest release's manifest for this build.
+    void check_for_updates(wnk::ui::Ui &ui);
     app::Services &s_;
     wnk::ui::Label *runtime_ = nullptr, *home_ = nullptr;
     wnk::ui::ValueRow *langs_ = nullptr, *media_ = nullptr, *profiles_ = nullptr, *proxies_ = nullptr;
     wnk::ui::View *first_ = nullptr;
     bool shown_ = false;
+    wnk::ui::ValueRow *update_ = nullptr;
+    bool checking_ = false;
+    wnk::async::CancellationSource update_cancel_;
     core::Signal::Subscription sub_;
+    wnk::async::Lifetime life_;  // last: callbacks check it before touching the screen
 };
 
 }  // namespace csweb::ui
