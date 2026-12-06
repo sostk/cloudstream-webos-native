@@ -369,6 +369,16 @@ public final class Main {
     }
 
     /** The Activity class named by "X cannot be cast to <class>", if it is one. */
+    /** androidx.appcompat.app.AppCompatActivity as the plugin sees it, or null when the APK lacks it. */
+    private static Class<?> appCompatActivity(ClassLoader loader) {
+        try {
+            Class<?> c = Class.forName("androidx.appcompat.app.AppCompatActivity", false, loader);
+            return android.app.Activity.class.isAssignableFrom(c) ? c : null;
+        } catch (ClassNotFoundException | LinkageError notFound) {
+            return null;
+        }
+    }
+
     private static Class<?> activityTypeFrom(ClassCastException e, ClassLoader loader) {
         String m = String.valueOf(e.getMessage());
         int at = m.indexOf("cannot be cast to ");
@@ -438,6 +448,20 @@ public final class Main {
                 final android.content.Context context = given != null ? given : appContext;
                 try {
                     onMain(owner, () -> open.invoke(context));
+                    // A safe cast (`ctx as? AppCompatActivity ?: return`, LiveTGTV, issue #55) fails
+                    // silently: nothing is shown. CloudStream passes its MainActivity, an
+                    // AppCompatActivity, so call it again with a headless one of that type.
+                    if (!(context instanceof android.app.Activity) && context instanceof HeadlessContext
+                            && ((LoaderUi) UiHost.get("dialogs")).top(owner) == null) {
+                        Class<?> appCompat = appCompatActivity(plugin.getClass().getClassLoader());
+                        if (appCompat != null) {
+                            android.app.Activity activity = HeadlessActivities.create(appCompat, context);
+                            emit(event("compat", "context", "headless-activity", "type", appCompat.getName(),
+                                    "reason", "openSettings showed nothing without an Activity"));
+                            onMain(owner, () -> open.invoke(activity));
+                            if (((LoaderUi) UiHost.get("dialogs")).top(owner) != null) CONTEXTS.put(plugin, activity);
+                        }
+                    }
                 } catch (ClassCastException e) {
                     Class<?> wanted = activityTypeFrom(e, plugin.getClass().getClassLoader());
                     if (wanted == null || context instanceof android.app.Activity || !(context instanceof HeadlessContext)) throw e;
