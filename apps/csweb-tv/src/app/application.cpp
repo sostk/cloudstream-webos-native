@@ -23,6 +23,7 @@
 
 #include <cstdlib>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #ifndef CSWEB_HOST_RUNTIME_DIR
 #define CSWEB_HOST_RUNTIME_DIR ""
@@ -119,6 +120,14 @@ void Application::on_start(wnk::app::Context &ctx) {
         *rt_dir = runtime::installed_runtime(rt_store, a);
         if (rt_dir->empty()) download = a;
         else runtime::tidy_runtime_store(rt_store, rt_dir->substr(rt_dir->rfind('/') + 1));  // an older one, a cut-short download
+    } else if (!(env_rt && *env_rt) && wnk::platform::kIsWebOS) {
+        // A full package installed over a slim one: the downloaded runtime (~180 MB) is not used any more.
+        const std::string store = runtime::runtime_store_dir(app_dir);
+        if (::access(store.c_str(), F_OK) == 0) {
+            WNK_LOGI(kCat, "storage: removing the downloaded runtime; this package carries its own");
+            runtime::tidy_runtime_store(store, "");
+            ::rmdir(store.c_str());
+        }
     }
     WNK_LOGI(kCat, "csweb: app %s, runtime %s, tmp %s", app_dir.c_str(),
              download.valid() ? "to download" : rt_dir->c_str(), tmp.c_str());

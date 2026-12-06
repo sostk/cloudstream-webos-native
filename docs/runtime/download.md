@@ -1,6 +1,6 @@
 # The plugin runtime as a download (slim package)
 
-Status: 2026-12-07. Built, tested on the host end to end, **not yet run on a TV**.
+Status: 2026-12-07. Built; tested on the host end to end and on the LG C1 (webOS 6.5.3, aarch64 kernel).
 
 The full package carries `runtime-aarch64/` (about 183 MB unpacked, most of the package). The slim
 package (`org.csweb.tv_<version>_arm-slim.ipk`, about 24 MB) is the same app without it. On the first
@@ -30,6 +30,8 @@ package carries.
      and SHA-256 match the values built in and the archive ended properly. A marker file with the full
      SHA-256 then marks the runtime complete.
   4. Starts the runtime and carries on to the normal setup or profiles.
+- **Back to the full package:** a full package that finds `.wnk-state/runtime` on start removes it, so
+  the downloaded copy does not keep ~180 MB.
 - **Later starts** find `<id>/.csweb-runtime` with the right hash and start at once. An update whose
   runtime did not change downloads nothing. One whose runtime changed downloads the new archive and
   then removes the old one.
@@ -65,12 +67,21 @@ removes the staging folder.
   - a second start downloaded nothing;
   - server down: an error after 7 attempts, with **Try again** focused;
   - quit during the download: exited in 63 ms, with no staging folder left.
+- LG C1, webOS 6.5.3 (2026-12-07). The slim 0.9.2 package (24 MB) was installed with `ares-install`
+  over the full one and launched from the launcher. It downloaded the archive from a LAN server
+  (a `CSWEB_RUNTIME_URL_BASE` build), installed it as `.wnk-state/runtime/4b8d7c89fdd1294e/`
+  (182.8 MB, owned by the app uid) and loaded the home page with plugin content. `/proc/<pid>/maps`
+  showed `ld-musl` and `libart.so` mapped from that folder inside the jail.
+  - A second start with the server stopped went straight to the home page.
+  - The full package installed over it then removed `.wnk-state/runtime` on start and ran from its own
+    `runtime-aarch64/`; free space went back to 414 MB.
 - Slim TV package: `check-package` passes. Its DT_NEEDED gains `libz.so.1`, which is already
   required by the bundled FFmpeg.
 
 ## Not done / open
 
-- Not yet installed on a TV.
+- Not tested: a download from the real GitHub release URL (it redirects to a CDN), a TV with a
+  32-bit kernel, or an install in `/media/cryptofs`.
 - The Homebrew Channel manifest still points at the full package. The slim package is an extra
   release asset.
 - The legacy package always carries its runtime. Its libcurl reads the CA bundle from inside the
