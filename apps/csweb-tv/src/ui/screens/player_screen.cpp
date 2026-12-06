@@ -34,42 +34,24 @@ namespace {
 constexpr double kControlsHideMs = 4000;
 constexpr const char *kCat = "csweb";
 
-// Calculate a centered destination rectangle in the 16:9 webOS video canvas.
-// Fit keeps the complete decoded frame visible. Fill covers the canvas. Zoom
-// applies an additional centered enlargement; it does not detect black bars.
+// Calculate the destination rectangle in the 16:9 webOS video canvas.
+// Fit preserves the source aspect ratio. Fill stretches both axes independently
+// to cover the complete canvas, avoiding black bars and cropping.
 wnk::Rect video_area(int video_width, int video_height, int mode) {
     constexpr float screen_width = 1920.0f;
     constexpr float screen_height = 1080.0f;
     if (video_width <= 0 || video_height <= 0) return {0, 0, screen_width, screen_height};
 
+    if (mode == 1) return {0, 0, screen_width, screen_height};
+
     const float aspect = static_cast<float>(video_width) / static_cast<float>(video_height);
     const float screen_aspect = screen_width / screen_height;
-
-    // Calculate both bounds. Fit shows the complete frame; full-fill covers the
-    // canvas and crops the excess. The Fill mode deliberately moves only 85%
-    // of the way from Fit to full-fill, reducing how much is lost at the sides.
-    float fit_width = screen_width;
-    float fit_height = screen_height;
+    float width = screen_width;
+    float height = screen_height;
     if (aspect > screen_aspect) {
-        fit_height = screen_width / aspect;
+        height = screen_width / aspect;
     } else {
-        fit_width = screen_height * aspect;
-    }
-
-    float fill_width = screen_width;
-    float fill_height = screen_height;
-    if (aspect > screen_aspect) {
-        fill_width = screen_height * aspect;
-    } else {
-        fill_height = screen_width / aspect;
-    }
-
-    float width = fit_width;
-    float height = fit_height;
-    if (mode == 1) {
-        constexpr float fill_strength = 0.75f;
-        width += (fill_width - fit_width) * fill_strength;
-        height += (fill_height - fit_height) * fill_strength;
+        width = screen_height * aspect;
     }
     return {(screen_width - width) * 0.5f, (screen_height - height) * 0.5f, width, height};
 }
@@ -107,7 +89,7 @@ PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
     : Screen(target.title), s_(s), target_(std::move(target)) {
     scale_mode_ = static_cast<int>(s_.settings->get_int(settings::kVideoScaleMode,
                                                         s_.settings->get_bool(settings::kFitToScreen, true) ? 0 : 1));
-    if (scale_mode_ < 0 || scale_mode_ > 2) scale_mode_ = 0;
+    if (scale_mode_ < 0 || scale_mode_ > 1) scale_mode_ = 0;
     name = "player";
     subs_view_ = &add<SubtitleView>();
     subs_view_->set_width(Dim::fill()).set_height(Dim::fill());
