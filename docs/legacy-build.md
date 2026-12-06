@@ -249,8 +249,11 @@ Java sources and gains no progress logging; ART's source/package build is unchan
 
 The non-blocking `legacy-runtime-test` CI job consumes the packaged `runtime-armv7` artifact on
 `ubuntu-24.04-arm`, verifies native 32-bit execution without qemu-arm registration, and sends real
-service `load` requests for unmodified BilibiliProvider and NguonC plugins. The download URLs use
-fixed repository commits; logs record plugin SHA-256 values, runtime-archive SHA-256 and host kernel.
+service `load` requests for the unmodified BilibiliProvider plugin and the project's conformance
+fixture (`test-plugins/conformance`, built by the `runtime-legacy` job). BilibiliProvider's download
+URL uses a fixed repository commit; logs record plugin SHA-256 values, runtime-archive SHA-256 and host
+kernel. NguonC was tested here until its repository (h0dev/0cs3) was deleted in December 2026; the
+results below that name it are from before.
 Only plugin loading/provider registration is tested, not searches, playback, or webOS integration.
 
 The plugins run in a disposable ARMv7 container with networking disabled, no injected credentials,
