@@ -45,22 +45,34 @@ wnk::Rect video_area(int video_width, int video_height, int mode) {
     const float aspect = static_cast<float>(video_width) / static_cast<float>(video_height);
     const float screen_aspect = screen_width / screen_height;
 
-    float width = screen_width;
-    float height = screen_height;
-    if (mode == 0) {
-        if (aspect > screen_aspect) {
-            height = screen_width / aspect;
-        } else {
-            width = screen_height * aspect;
-        }
+    // Calculate both bounds. Fit shows the complete frame; full-fill covers the
+    // canvas and crops the excess. The Fill mode deliberately moves only 85%
+    // of the way from Fit to full-fill, reducing how much is lost at the sides.
+    float fit_width = screen_width;
+    float fit_height = screen_height;
+    if (aspect > screen_aspect) {
+        fit_height = screen_width / aspect;
     } else {
-        if (aspect > screen_aspect) {
-            width = screen_height * aspect;
-        } else {
-            height = screen_width / aspect;
-        }
+        fit_width = screen_height * aspect;
     }
-    if (mode == 2) {
+
+    float fill_width = screen_width;
+    float fill_height = screen_height;
+    if (aspect > screen_aspect) {
+        fill_width = screen_height * aspect;
+    } else {
+        fill_height = screen_width / aspect;
+    }
+
+    float width = fit_width;
+    float height = fit_height;
+    if (mode == 1) {
+        constexpr float fill_strength = 0.85f;
+        width += (fill_width - fit_width) * fill_strength;
+        height += (fill_height - fit_height) * fill_strength;
+    } else if (mode == 2) {
+        width = fill_width;
+        height = fill_height;
         constexpr float zoom = 1.20f;
         width *= zoom;
         height *= zoom;
