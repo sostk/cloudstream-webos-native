@@ -15,7 +15,10 @@ mkdir -p "$WORK"
 printf '%s\n' https://dl-cdn.alpinelinux.org/alpine/edge/main \
     https://dl-cdn.alpinelinux.org/alpine/edge/community \
     https://dl-cdn.alpinelinux.org/alpine/edge/testing > /etc/apk/repositories
-apk add --no-cache alpine-sdk curl wolfssl-jni-dev=5.9.4-r0
+# Any 5.9.4 build: edge drops a package revision when it rebuilds it (r0 went on 2026-12-06), and
+# the ABI check below is what matters. The revision used is recorded in PROVENANCE.
+apk add --no-cache alpine-sdk curl 'wolfssl-jni-dev~5.9.4'
+WOLFSSL=$(apk info -v 2>/dev/null | sed -n 's/^wolfssl-jni-dev-//p')
 cd "$WORK"
 curl -fSL --retry 3 -o APKBUILD \
     "https://raw.githubusercontent.com/alpinelinux/aports/$APORTS/testing/art_standalone/APKBUILD"
@@ -68,7 +71,7 @@ mkdir -p "$OUT/keys"
 cp "$APK" "$OUT/"
 cp "$ABUILD_USERDIR"/*.pub "$OUT/keys/"
 cp APKBUILD "$OUT/"
-printf 'aports=%s\nwolfssl=5.9.4-r0\n' "$APORTS" > "$OUT/PROVENANCE"
+printf 'aports=%s\nwolfssl=%s\n' "$APORTS" "$WOLFSSL" > "$OUT/PROVENANCE"
 apk info -v | sort >> "$OUT/PROVENANCE"
 sha256sum "$OUT"/*.apk >> "$OUT/PROVENANCE"
 chown -R "$(stat -c %u:%g /p)" "$OUT"
