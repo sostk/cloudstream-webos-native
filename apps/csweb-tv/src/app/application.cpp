@@ -5,10 +5,12 @@
 #include "core/core_dumps.hpp"
 #include "player/link_priority.hpp"
 #include "runtime/network_settings.hpp"
+#include "runtime/runtime_install.hpp"
 #include "runtime/runtime_launcher.hpp"
 #include "settings/preferences.hpp"
 #include "ui/screens/home_screen.hpp"
 #include "ui/screens/player_screen.hpp"
+#include "ui/screens/runtime_setup_screen.hpp"
 #include "ui/screens/setup_screen.hpp"
 #include "ui/screens/splash_screen.hpp"
 #include "ui/widgets/glass.hpp"
@@ -106,12 +108,24 @@ void Application::on_start(wnk::app::Context &ctx) {
         services_.player_http = wnk::net::make_curl_transport(po);
     }
 
-    const std::string rt_dir = runtime_dir(app_dir);
-    WNK_LOGI(kCat, "csweb: app %s, runtime %s, tmp %s", app_dir.c_str(), rt_dir.c_str(), tmp.c_str());
+    // The runtime: in the package, or (CSWEB_RUNTIME_DOWNLOAD) downloaded into .wnk-state on the first
+    // start that finds none; the runtime then starts once RuntimeSetupScreen has installed it.
+    auto rt_dir = std::make_shared<std::string>(runtime_dir(app_dir));
+    runtime::RuntimeArchive download;
+    std::string rt_store;
+    const char *env_rt = std::getenv("CSWEB_RUNTIME_DIR");
+    if (const runtime::RuntimeArchive a = runtime::bundled_archive_info(); a.valid() && !(env_rt && *env_rt)) {
+        rt_store = runtime::runtime_store_dir(app_dir);
+        *rt_dir = runtime::installed_runtime(rt_store, a);
+        if (rt_dir->empty()) download = a;
+        else runtime::tidy_runtime_store(rt_store, rt_dir->substr(rt_dir->rfind('/') + 1));  // an older one, a cut-short download
+    }
+    WNK_LOGI(kCat, "csweb: app %s, runtime %s, tmp %s", app_dir.c_str(),
+             download.valid() ? "to download" : rt_dir->c_str(), tmp.c_str());
     auto &dispatcher = ctx.dispatcher();
     runtime_ = std::make_unique<runtime::RuntimeClient>(
         [rt_dir, tmp, data_dir](core::ChildSpec *spec, std::string *error) {
-            runtime::LaunchPlan plan = runtime::plan_runtime_launch(rt_dir, tmp, data_dir);
+            runtime::LaunchPlan plan = runtime::plan_runtime_launch(*rt_dir, tmp, data_dir);
             if (!plan.ok) {
                 *error = plan.error;
                 return false;
@@ -178,7 +192,7 @@ void Application::on_start(wnk::app::Context &ctx) {
     nav_->push(ui, std::make_unique<ui::HomeScreen>(services_));
 
     plugins_->start();
-    runtime_->start();
+    if (!download.valid()) runtime_->start();
     plugins_sub_ = services_.plugins_changed.subscribe([this, &ctx] { run_pending_search(ctx.ui()); });
     if (!settings_->get_bool(settings::kSetupDone, false)) {
         // First run (CloudStream's setup until HAS_DONE_SETUP_KEY): links wait for it.
@@ -200,6 +214,15 @@ void Application::on_start(wnk::app::Context &ctx) {
                 run_pending_search(u);
             });
         }
+    }
+    if (download.valid()) {
+        // Above setup and profiles: nothing loads until the runtime is there.
+        nav_->push(ui, std::make_unique<ui::RuntimeSetupScreen>(services_, download, rt_store,
+                                                               [this, rt_dir](wnk::ui::Ui &u, const std::string &dir) {
+            *rt_dir = dir;
+            runtime_->start();
+            router_->back(u);
+        }));
     }
     // The splash over all of it (CloudStream's splash_background); it fades into the screen below.
     if (std::getenv("CSWEB_NO_SPLASH") == nullptr) {

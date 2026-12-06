@@ -42,6 +42,7 @@ find_package(Threads REQUIRED)
 add_library(csweb_core STATIC
         src/app/deep_link.cpp
         src/core/app_update.cpp
+        src/core/tar_gz.cpp
         src/core/child_process.cpp
         src/core/core_dumps.cpp
         src/core/dir_snapshot.cpp
@@ -67,6 +68,7 @@ add_library(csweb_core STATIC
         src/runtime/episode_groups.cpp
         src/runtime/provider_test.cpp
         src/runtime/runtime_client.cpp
+        src/runtime/runtime_install.cpp
         src/runtime/runtime_launcher.cpp
         src/runtime/runtime_types.cpp
         src/search/suggestions.cpp
@@ -74,14 +76,52 @@ add_library(csweb_core STATIC
         src/torrent/torrent_service.cpp)
 target_include_directories(csweb_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(csweb_core SYSTEM PUBLIC "${PROJECT_SOURCE_DIR}/third_party")
-target_link_libraries(csweb_core PUBLIC wnk_storage wnk_logging wnk_net wnk_async Threads::Threads)
+find_package(ZLIB REQUIRED)  # runtime download (core/tar_gz.cpp); the firmware's libz.so.1, which FFmpeg needs too
+target_link_libraries(csweb_core PUBLIC wnk_storage wnk_logging wnk_net wnk_async Threads::Threads ZLIB::ZLIB)
 if (CSWEB_LEGACY)
     target_compile_definitions(csweb_core PUBLIC CSWEB_LEGACY)
 endif ()
 
+# A package without the plugin runtime (docs/runtime/download.md): the app downloads
+# runtime-aarch64-<sha>.tar.gz from CSWEB_RUNTIME_URL_BASE on its first start. The archive is packed
+# here (tools/pack_runtime.py) so its SHA-256 and size are built into the app; it goes to dist/ beside
+# the package and must be published at that URL.
+option(CSWEB_RUNTIME_DOWNLOAD "Leave the plugin runtime out of the package; download it on first start" OFF)
+set(CSWEB_RUNTIME_URL_BASE "https://github.com/sostk/cloudstream-webos-native/releases/download/v${CSWEB_VERSION}"
+    CACHE STRING "Where the runtime archive of a CSWEB_RUNTIME_DOWNLOAD package is published")
+if (CSWEB_RUNTIME_DOWNLOAD)
+    if (CSWEB_LEGACY)
+        message(FATAL_ERROR "CSWEB_RUNTIME_DOWNLOAD is for the main package only: the legacy package's libcurl reads its CA bundle from the bundled runtime")
+    endif ()
+    get_filename_component(_csweb_rt_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+    # aarch64 on the TV; a host build packs its own runtime so the whole flow can be tried there.
+    set(_csweb_rt_arch aarch64)
+    if (NOT WNK_WEBOS)
+        set(_csweb_rt_arch "${CMAKE_SYSTEM_PROCESSOR}")
+    endif ()
+    set(_csweb_rt_src "${_csweb_rt_root}/runtime/dist/runtime-${_csweb_rt_arch}")
+    if (NOT EXISTS "${_csweb_rt_src}/MANIFEST.json")
+        message(FATAL_ERROR "CSWEB_RUNTIME_DOWNLOAD: ${_csweb_rt_src} missing (tools/build-runtime.sh)")
+    endif ()
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(_csweb_rt_header "${CMAKE_CURRENT_BINARY_DIR}/generated/csweb_runtime_archive.hpp")
+    file(REMOVE_RECURSE "${CMAKE_BINARY_DIR}/runtime-archive")
+    execute_process(
+            COMMAND "${Python3_EXECUTABLE}" "${_csweb_rt_root}/tools/pack_runtime.py" "${_csweb_rt_src}"
+                    "${CMAKE_BINARY_DIR}/runtime-archive" "${CSWEB_RUNTIME_URL_BASE}" --header "${_csweb_rt_header}"
+            RESULT_VARIABLE _csweb_rt_rc OUTPUT_VARIABLE _csweb_rt_out ERROR_VARIABLE _csweb_rt_err)
+    if (NOT _csweb_rt_rc EQUAL 0)
+        message(FATAL_ERROR "tools/pack_runtime.py failed:\n${_csweb_rt_out}\n${_csweb_rt_err}")
+    endif ()
+    message(STATUS "CSWeb TV: runtime downloaded on first start: ${_csweb_rt_out}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_csweb_rt_src}/MANIFEST.json")
+    target_include_directories(csweb_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_compile_definitions(csweb_core PUBLIC CSWEB_RUNTIME_DOWNLOAD)
+endif ()
+
 # ---- tests (host) -----------------------------------------------------------------------------------
 if (WNK_BUILD_TESTS)
-    foreach (t sha256 zip_check repository runtime_types plugin_store runtime_client episode_groups redact deep_link library dir_snapshot preferences provider_test profiles http_url scrub suggestions settings_support load_hints dialog_image torrent proxy_pool proxy_rules core_dumps app_update)
+    foreach (t sha256 zip_check repository runtime_types plugin_store runtime_client episode_groups redact deep_link library dir_snapshot preferences provider_test profiles http_url scrub suggestions settings_support load_hints dialog_image torrent proxy_pool proxy_rules core_dumps app_update runtime_install)
         add_executable(csweb_test_${t} tests/test_${t}.cpp)
         target_include_directories(csweb_test_${t} PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit")
         target_compile_definitions(csweb_test_${t} PRIVATE CSWEB_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
@@ -139,6 +179,7 @@ add_executable(csweb-tv
         src/ui/screens/player_screen.cpp
         src/ui/screens/profiles_screen.cpp
         src/ui/screens/provider_test_screen.cpp
+        src/ui/screens/runtime_setup_screen.cpp
         src/ui/screens/search_screen.cpp
         src/ui/screens/settings_screen.cpp
         src/ui/screens/setup_screen.cpp
@@ -209,7 +250,9 @@ add_custom_command(TARGET csweb-tv POST_BUILD
 set(_csweb_runtimes)
 set(_csweb_bundled_libs ${WNK_FFMPEG_RUNTIME_LIBS})
 set(_csweb_extra_dirs "${_csweb_fonts}" "${_csweb_icons}" "${_csweb_brand}" "${_csweb_emoji}" "${_csweb_math}")
-if (NOT CSWEB_LEGACY)
+if (CSWEB_RUNTIME_DOWNLOAD)
+    # No runtime in the package: runtime-archive/ (above) holds it for the release.
+elseif (NOT CSWEB_LEGACY)
     if (WNK_WEBOS AND EXISTS "${_csweb_root}/runtime/dist/runtime-aarch64/lib/ld-musl-aarch64.so.1")
         list(APPEND _csweb_runtimes "${_csweb_root}/runtime/dist/runtime-aarch64")
     elseif (WNK_WEBOS)

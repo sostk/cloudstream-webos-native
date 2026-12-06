@@ -4,7 +4,8 @@
 #   2. runs the whole CI (ci.yml) on this commit with that version: host tests, plugin runtime from
 #      the pinned inputs, full TV package checked by check-package
 #   3. creates the GitHub release v<version> on this commit with the package, its SHA-256 and the
-#      Homebrew Channel manifest (org.csweb.tv.manifest.json); a full release is marked latest
+#      Homebrew Channel manifest (org.csweb.tv.manifest.json); a full release is marked latest. Also
+#      the slim package and the runtime archive it downloads (docs/runtime/download.md)
 #      The notes start with docs/release-notes/<version>.md (the changelog) when that file exists.
 # Releases are made from main only. CI builds and checks the package; it does not run it on a TV.
 name: Release
@@ -110,6 +111,22 @@ jobs:
           print(json.dumps(manifest, indent=1))
           EOF
 
+      # The slim package and the runtime archive it downloads on first start (docs/runtime/download.md).
+      # The archive must sit in this release: the package's built-in URL is .../download/v<version>/.
+      - name: Get the slim package
+        uses: actions/download-artifact@v4
+        with:
+          name: org.csweb.tv-slim
+          path: dist-slim
+
+      - name: Check the slim package
+        run: |
+          ipk="dist-slim/org.csweb.tv_${VERSION}_arm-slim.ipk"
+          test -f "$ipk" || { ls -l dist-slim; echo "::error::$ipk not built"; exit 1; }
+          n=$(ls dist-slim/runtime-aarch64-*.tar.gz | wc -l)
+          test "$n" = 1 || { ls -l dist-slim; echo "::error::expected one runtime archive, found $n"; exit 1; }
+          (cd dist-slim && sha256sum *.ipk runtime-aarch64-*.tar.gz > SHA256SUMS-slim && cat SHA256SUMS-slim)
+
       # Legacy package (docs/legacy-build.md), optional: published only when CI built it and its runtime
       # has licence notices (runtime/licenses-armv7/); otherwise the release is exactly the main package.
       - name: Get the legacy package
@@ -182,6 +199,15 @@ jobs:
 
           **Licences:** GPL-3.0-or-later. The package carries \`licenses/\` (app and kit) and \`runtime-aarch64/licenses/\` (runtime). Source: this repository at this tag, and the release above for the runtime's parts.
           EOF
+          slim_sha=$(grep -- '-slim.ipk' dist-slim/SHA256SUMS-slim | cut -d' ' -f1)
+          slim_mb=$(( $(stat -c %s "dist-slim/org.csweb.tv_${VERSION}_arm-slim.ipk") >> 20 ))
+          rt_mb=$(( $(stat -c %s dist-slim/runtime-aarch64-*.tar.gz) >> 20 ))
+          {
+            echo
+            echo "**Smaller download:** \`org.csweb.tv_${VERSION}_arm-slim.ipk\` (${slim_mb} MB, SHA-256 \`$slim_sha\`) is the same app without the plugin runtime."
+            echo "On its first start it downloads \`$(basename dist-slim/runtime-aarch64-*.tar.gz)\` (${rt_mb} MB) from this release, checks its SHA-256 and keeps it in the app's folder; an update downloads it again only when the runtime changed."
+            echo "It needs a 64-bit TV and an install the app can write to (Developer Mode, or the Homebrew Channel in /media/developer); otherwise use the full package. See \`docs/runtime/download.md\`."
+          } >> notes.md
           if [[ -n "$LEGACY_FILES" ]]; then
             legacy_sha=$(cut -d' ' -f1 dist-legacy/SHA256SUMS-legacy)
             {
@@ -207,4 +233,5 @@ jobs:
             --title "CSWeb TV $VERSION" \
             --notes-file notes.md \
             "dist/org.csweb.tv_${VERSION}_arm.ipk" dist/org.csweb.tv.manifest.json dist/SHA256SUMS \
+            "dist-slim/org.csweb.tv_${VERSION}_arm-slim.ipk" dist-slim/runtime-aarch64-*.tar.gz dist-slim/SHA256SUMS-slim \
             $LEGACY_FILES  # empty unless the legacy package is published (word-split on purpose)

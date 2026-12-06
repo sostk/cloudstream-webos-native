@@ -210,6 +210,32 @@ jobs:
           path: ${{ env.KIT }}/build/webos-release/dist/org.csweb.tv_*_arm.ipk
           retention-days: 14
 
+      # The slim package (docs/runtime/download.md): the same app without runtime-aarch64/, which it
+      # downloads on first start. Built beside the full one, reusing its FFmpeg; the runtime archive it
+      # names (SHA-256 built in) is published with the release.
+      - name: Build and check the slim package
+        working-directory: ${{ env.KIT }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          cmake --preset webos-release -B build/webos-slim \
+            -DWNK_EXTRA_APP_DIRS="$GITHUB_WORKSPACE/apps/csweb-tv" \
+            -DWNK_FFMPEG_PREFIX="$PWD/build/webos-release/ffmpeg" \
+            -DCSWEB_RUNTIME_DOWNLOAD=ON \
+            ${VERSION:+-DCSWEB_VERSION="$VERSION"}
+          $GITHUB_WORKSPACE/tools/retry-transient.sh cmake --build build/webos-slim -j"$(nproc)" --target csweb-tv-ipk
+          mkdir -p slim
+          for f in build/webos-slim/dist/org.csweb.tv_*_arm.ipk; do cp "$f" "slim/$(basename "${f%.ipk}")-slim.ipk"; done
+          cp build/webos-slim/runtime-archive/runtime-aarch64-*.tar.gz slim/
+          ls -l slim
+
+      - name: Upload the slim package and its runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: org.csweb.tv-slim
+          path: ${{ env.KIT }}/slim/
+          retention-days: 14
+
   # ---- legacy package (docs/legacy-build.md): nothing above depends on these jobs -------------------------
   art-legacy:
     name: ART package (armv7, native ARM)
