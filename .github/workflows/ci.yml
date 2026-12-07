@@ -331,6 +331,12 @@ jobs:
       - name: Build the conformance fixture
         if: steps.fixture-cache.outputs.cache-hit != 'true'
         run: |
+          # It compiles against CloudStream's classes.jar, pinned in runtime/inputs.lock (build-runtime.sh
+          # puts it in evidence/ later, too late for this step).
+          read -r sha path _ < <(grep ' cloudstream/classes.jar ' runtime/inputs.lock)
+          mirror=$(sed -n 's/^# mirror: //p' runtime/inputs.lock)
+          curl -fsSL --retry 3 -o evidence/cloudstream-app/classes.jar "$mirror/${path//\//_}"
+          echo "$sha  evidence/cloudstream-app/classes.jar" | sha256sum -c -
           docker run --rm -v "$GITHUB_WORKSPACE":/p eclipse-temurin:17-jdk sh /p/test-plugins/conformance/build.sh
           sudo chown -R "$(id -u):$(id -g)" test-plugins/conformance/out
           git checkout -- test-plugins/conformance/out/SHA256SUMS  # the zip is not byte-reproducible
