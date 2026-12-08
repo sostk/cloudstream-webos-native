@@ -16,7 +16,7 @@ SPEC.loader.exec_module(PATCH)
 
 class LegacySdlTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("cmake"), "CMake required for build-hook integration")
-    def test_external_project_hook_runs_from_root_and_is_legacy_webos_only(self):
+    def test_external_project_hook_runs_from_root_in_every_webos_build(self):
         cmake = (ROOT / "apps/csweb-tv/CMakeLists.txt").read_text()
         start = cmake.index("# The kit remains pinned and unmodified.")
         end = cmake.index("# ---- csweb_core", start)
@@ -52,13 +52,13 @@ ExternalProject_Add(wnk_sdl_webos_ext
  "-DLEGACY=${CSWEB_LEGACY}" -P "${PROJECT_SOURCE_DIR}/check.cmake"
  BUILD_COMMAND "" INSTALL_COMMAND "")
 add_subdirectory(repo/apps/csweb-tv)
-'''.replace('"-DLEGACY=${CSWEB_LEGACY}"', '"-DLEGACY=' + ("ON" if name == "legacy" else "OFF") + '"'))
+'''.replace('"-DLEGACY=${CSWEB_LEGACY}"', '"-DLEGACY=' + ("ON" if webos == "ON" else "OFF") + '"'))
                 for command in (["cmake", "-S", str(root), "-B", str(root / "build"),
                                  "-DCSWEB_LEGACY=" + legacy, "-DWNK_WEBOS=" + webos],
                                 ["cmake", "--build", str(root / "build"), "--target", "wnk_sdl_webos_ext"]):
                     result = subprocess.run(command, capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertEqual(PATCH.GUARD in target.read_text(), name == "legacy")
+                self.assertEqual(PATCH.GUARD in target.read_text(), webos == "ON")
 
     def test_patch_is_idempotent_and_rejects_changed_sources(self):
         source = (ROOT / "tests/fixtures/sdl-exported-window.c").read_text()

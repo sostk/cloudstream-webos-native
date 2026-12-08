@@ -55,11 +55,7 @@ void check_log(bool existing) {
     }
     struct stat st {};
     CHECK_EQ(::stat(f.log.c_str(), &st), 0);
-#ifdef CSWEB_LEGACY
     CHECK_EQ(st.st_mode & 0777, mode_t(0640));
-#else
-    CHECK_EQ(st.st_mode & 0777, mode_t(0600));
-#endif
     std::ifstream in(f.log);
     const std::string contents((std::istreambuf_iterator<char>(in)), {});
     CHECK_EQ(contents, existing ? std::string("previous\nruntime output\n") : std::string("runtime output\n"));
@@ -69,7 +65,6 @@ void check_log(bool existing) {
 TEST("new_runtime_log_permissions_ignore_restrictive_umask") { check_log(false); }
 TEST("existing_private_runtime_log_is_upgraded_without_truncation") { check_log(true); }
 
-#ifdef CSWEB_LEGACY
 TEST("unreadable_log_setup_reports_failure") {
     Fixture f;
     csweb::core::ChildProcess process;
@@ -81,4 +76,3 @@ TEST("unreadable_log_setup_reports_failure") {
     CHECK(error.find("runtime log permissions:") == 0);
     CHECK(!process.running());
 }
-#endif

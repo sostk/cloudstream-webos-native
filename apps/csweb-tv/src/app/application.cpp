@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/application.hpp"
+#include "app/curl_fallback.hpp"
 
 #include "app/deep_link.hpp"
 #include "core/core_dumps.hpp"
@@ -68,6 +69,7 @@ void Application::on_start(wnk::app::Context &ctx) {
     log_legacy_curl_diagnostics();
 #endif
     const std::string app_dir = ctx.launch().app_dir;
+    if (!app::curl_fallback_status().empty()) WNK_LOGI(kCat, "net: %s", app::curl_fallback_status().c_str());
     // Issue #36: a crash used to leave a ~40 MB core.<pid> in the install folder, every time.
     core::disable_core_dumps();
     {
@@ -112,13 +114,15 @@ void Application::on_start(wnk::app::Context &ctx) {
     // The runtime: in the package, or (CSWEB_RUNTIME_DOWNLOAD) downloaded into .wnk-state on the first
     // start that finds none; the runtime then starts once RuntimeSetupScreen has installed it.
     auto rt_dir = std::make_shared<std::string>(runtime_dir(app_dir));
-    runtime::RuntimeArchive download;
+    runtime::RuntimeArchive download;  // the one for this TV's kernel (invalid: none in this package)
+    bool need_setup = false;
     std::string rt_store;
     const char *env_rt = std::getenv("CSWEB_RUNTIME_DIR");
-    if (const runtime::RuntimeArchive a = runtime::bundled_archive_info(); a.valid() && !(env_rt && *env_rt)) {
+    if (runtime::downloads_runtime() && !(env_rt && *env_rt)) {
         rt_store = runtime::runtime_store_dir(app_dir);
-        *rt_dir = runtime::installed_runtime(rt_store, a);
-        if (rt_dir->empty()) download = a;
+        download = runtime::archive_for_machine(runtime::bundled_archives(), runtime::kernel_machine());
+        *rt_dir = runtime::installed_runtime(rt_store, download);
+        if (rt_dir->empty()) need_setup = true;
         else runtime::tidy_runtime_store(rt_store, rt_dir->substr(rt_dir->rfind('/') + 1));  // an older one, a cut-short download
     } else if (!(env_rt && *env_rt) && wnk::platform::kIsWebOS) {
         // A full package installed over a slim one: the downloaded runtime (~180 MB) is not used any more.
@@ -130,7 +134,7 @@ void Application::on_start(wnk::app::Context &ctx) {
         }
     }
     WNK_LOGI(kCat, "csweb: app %s, runtime %s, tmp %s", app_dir.c_str(),
-             download.valid() ? "to download" : rt_dir->c_str(), tmp.c_str());
+             need_setup ? "to download" : rt_dir->c_str(), tmp.c_str());
     auto &dispatcher = ctx.dispatcher();
     runtime_ = std::make_unique<runtime::RuntimeClient>(
         [rt_dir, tmp, data_dir](core::ChildSpec *spec, std::string *error) {
@@ -201,7 +205,7 @@ void Application::on_start(wnk::app::Context &ctx) {
     nav_->push(ui, std::make_unique<ui::HomeScreen>(services_));
 
     plugins_->start();
-    if (!download.valid()) runtime_->start();
+    if (!need_setup) runtime_->start();
     plugins_sub_ = services_.plugins_changed.subscribe([this, &ctx] { run_pending_search(ctx.ui()); });
     if (!settings_->get_bool(settings::kSetupDone, false)) {
         // First run (CloudStream's setup until HAS_DONE_SETUP_KEY): links wait for it.
@@ -224,7 +228,7 @@ void Application::on_start(wnk::app::Context &ctx) {
             });
         }
     }
-    if (download.valid()) {
+    if (need_setup) {
         // Above setup and profiles: nothing loads until the runtime is there.
         nav_->push(ui, std::make_unique<ui::RuntimeSetupScreen>(services_, download, rt_store,
                                                                [this, rt_dir](wnk::ui::Ui &u, const std::string &dir) {

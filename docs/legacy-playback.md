@@ -31,13 +31,14 @@ de464: e5923004  ldr r3, [r2, #4]    ; table->windows; NULL + 4
 The preceding allocation and list code match the pinned SDL create function.
 This confirms a missing table, rather than an ART, extractor or curl crash.
 
-## Legacy-only guard
+## SDL guard (every TV build)
 
-The app's CMake registers an extra SDL ExternalProject step only when both
-`CSWEB_LEGACY` and `WNK_WEBOS` are enabled. After the kit's existing SDL patch and
-before SDL configure, `tools/patch-legacy-sdl.py` checks for the pinned source anchor
-and adds a missing-protocol/table guard. It changes SDL's generated source checkout;
-no kit source, kit pin, ART package, runtime inputs or main SDL configuration changes.
+The app's CMake registers an extra SDL ExternalProject step in every `WNK_WEBOS` build. It was
+legacy-only until 2026-12-08, and is now in all TV builds because the combined slim package runs on
+both kinds of TV; on newer firmware the guard is never taken. After the kit's existing SDL patch and
+before SDL configure, `tools/patch-legacy-sdl.py` checks for the pinned source anchor and adds a
+missing-protocol/table guard. It changes SDL's generated source checkout; no kit source, kit pin,
+ART package or runtime inputs change.
 The hook is deferred to the kit's root CMake directory, where SDL's ExternalProject
 stamp commands are defined. Registering it directly from the app subdirectory
 failed at generation in run 39885909950; that build-hook error is corrected.

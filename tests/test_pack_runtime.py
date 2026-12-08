@@ -15,16 +15,18 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 TOOL = ROOT / "tools/pack_runtime.py"
 
 
-def pack(runtime, out, header=None):
-    args = [sys.executable, "-I", str(TOOL), str(runtime), str(out), "https://example.invalid/v1/"]
+def pack(runtimes, out, header=None):
+    args = [sys.executable, "-I", str(TOOL), "--out", str(out), "--url-base", "https://example.invalid/v1/"]
     if header:
         args += ["--header", str(header)]
-    return subprocess.run(args, capture_output=True, text=True)
+    if not isinstance(runtimes, list):
+        runtimes = [runtimes]
+    return subprocess.run(args + [str(r) for r in runtimes], capture_output=True, text=True)
 
 
 class PackRuntimeTest(unittest.TestCase):
-    def make_runtime(self, d):
-        rt = d / "runtime-test"
+    def make_runtime(self, d, name="runtime-test"):
+        rt = d / name
         (rt / "bin").mkdir(parents=True)
         (rt / "bin/tool").write_text("#!/bin/sh\n")
         os.chmod(rt / "bin/tool", 0o775)
@@ -47,8 +49,7 @@ class PackRuntimeTest(unittest.TestCase):
             self.assertEqual(info["url"], "https://example.invalid/v1/" + info["file"])
             self.assertEqual((info["arch"], info["size"], info["unpacked"]), ("test", len(data), 5000 + 10))
             header = (d / "h.hpp").read_text()
-            self.assertIn(f'#define CSWEB_RUNTIME_SHA256 "{info["sha256"]}"', header)
-            self.assertIn(f"#define CSWEB_RUNTIME_SIZE {len(data)}LL", header)
+            self.assertIn(f'{{"test", "{info["sha256"]}", {len(data)}LL, 5010LL, "{info["url"]}"}}', header)
             with tarfile.open(archive) as t:
                 members = {m.name: m for m in t.getmembers()}
             self.assertEqual(sorted(members), ["runtime-test", "runtime-test/bin", "runtime-test/bin/tool",
@@ -58,6 +59,20 @@ class PackRuntimeTest(unittest.TestCase):
             self.assertTrue(all(m.uid == 0 and m.gid == 0 and (m.isfile() or m.isdir()) for m in members.values()))
             os.utime(rt / "lib/libx.so", (0, 0))  # times do not matter
             self.assertEqual(json.loads(pack(rt, d / "b").stdout)["sha256"], info["sha256"])
+
+    def test_several_runtimes_make_one_table(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            a, b = self.make_runtime(d, "runtime-aarch64"), self.make_runtime(d, "runtime-armv7")
+            (b / "extra").write_text("armv7")
+            r = pack([a, b], d / "out", d / "h.hpp")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            infos = [json.loads(line) for line in r.stdout.splitlines()]
+            self.assertEqual([i["arch"] for i in infos], ["aarch64", "armv7"])
+            self.assertTrue(all((d / "out" / i["file"]).is_file() for i in infos))
+            header = (d / "h.hpp").read_text()
+            self.assertEqual(header.count('{"'), 2)
+            self.assertNotEqual(pack([a, a], d / "x").returncode, 0)
 
     def test_symlinks_and_bad_names_are_refused(self):
         with tempfile.TemporaryDirectory() as d:

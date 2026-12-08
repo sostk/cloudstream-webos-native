@@ -1,27 +1,67 @@
-# The plugin runtime as a download (slim package)
+# The plugin runtime as a download (combined slim package)
 
-Status: 2026-12-07. Built; tested on the host end to end and on the LG C1 (webOS 6.5.3, aarch64 kernel).
+Status: 2026-12-08. 64-bit only version (2026-12-07): tested on the host and on the LG C1 (webOS
+6.5.3). Combined version (2026-12-08): built and tested on the host; **not yet run on a TV**.
 
-The full package carries `runtime-aarch64/` (about 183 MB unpacked, most of the package). The slim
-package (`org.csweb.tv_<version>_arm-slim.ipk`, about 24 MB) is the same app without it. On the first
-start that finds no runtime, the app downloads it, checks it and keeps it. Plugins run in exactly the
-same runtime either way: the archive is packed from the same `runtime/dist/runtime-aarch64` the full
-package carries.
+Releases carry three packages:
+
+| Package | Id | For | Runtime |
+|---|---|---|---|
+| full | `org.csweb.tv` | 64-bit-kernel TVs | `runtime-aarch64/` inside (~99 MB ipk) |
+| legacy (full) | `org.csweb.tv.legacy` | 32-bit-kernel TVs (webOS 4.x and similar) | `runtime-armv7/` and libcurl inside |
+| slim | `org.csweb.tv` | every TV | downloaded on first start (~25 MB ipk) |
+
+The slim package checks the TV's kernel on the first start that finds no runtime. It downloads
+`runtime-aarch64` on a 64-bit kernel (75 MB) or `runtime-armv7` on a 32-bit one (`armv7l`,
+`armv8l`; 73 MB), checks it and keeps it. Plugins run in exactly the runtime the matching full package
+carries: the archives are packed from the same `runtime/dist/runtime-<arch>`. It shares the full
+package's id, so the two replace each other; the legacy package stays a separate app.
+
+## What differs between TVs, and where it is decided
+
+Everything that used to be `#ifdef CSWEB_LEGACY` and matters at run time is now decided at run time,
+in every package:
+
+- **ART options:** `runtime_launcher.cpp` looks at the runtime's loader. An armv7 runtime
+  (`ld-musl-armhf.so.1`) gets `-Xint` and the `BOOTCLASSPATH` environment variable; an aarch64 one
+  gets neither.
+- **Video plane id:** `StarfishOptions::app_id` is the package's own id (`CSWEB_APP_ID`), which is
+  what `$APPID` holds.
+- **Runtime log mode 0640** (readable by the Dev Manager account) and the **SDL
+  `wl_webos_foreign` guard** (`docs/legacy-playback.md`) are in every TV build.
+- **libcurl:** the slim package carries the legacy package's libcurl (mbedTLS, static) in
+  `curl-fallback/`, deliberately not in `lib/`. `app/curl_fallback.cpp` runs in `main()` before the
+  kit starts. If the TV's `libcurl.so.4` loads, it is used, as in the full package. If not (firmware
+  before webOS 5.3.1), the package's copy is loaded by path, and the kit's later `dlopen` by name gets
+  it, because the dynamic loader matches loaded libraries by SONAME. The log says which:
+  `net: the TV's libcurl` or `net: the package's libcurl …`. Its CA bundle is
+  `curl-fallback/ca-bundle.pem`, at the path compiled in for an install in `/media/developer`.
+- **TorrServer:** armv7 in the slim package, since every TV runs 32-bit ARM programs (the app itself
+  is one). The full package keeps arm64.
+
+Still build-time: the app id and title of the legacy package, and its bundled libcurl in `lib/`.
 
 ## How it works
 
-- **Build:** `-DCSWEB_RUNTIME_DOWNLOAD=ON` leaves the runtime out of the package. At configure time,
-  `tools/pack_runtime.py` packs `runtime/dist/runtime-aarch64` as
-  `build/<preset>/runtime-archive/runtime-aarch64-<first 16 hex of SHA-256>.tar.gz`. It also writes a
-  header with the archive's SHA-256, size, unpacked size and URL, which is compiled into the app. The
+- **Build:** `-DCSWEB_RUNTIME_DOWNLOAD=ON` (not with `CSWEB_LEGACY`) leaves the runtime out of the
+  package. At configure time, `tools/pack_runtime.py` packs `runtime/dist/runtime-aarch64` and, when
+  it exists, `runtime/dist/runtime-armv7` as
+  `build/<preset>/runtime-archive/runtime-<arch>-<first 16 hex of SHA-256>.tar.gz`. Without the armv7
+  runtime the package serves 64-bit TVs only (a warning at configure, and in the release notes). It
+  also writes a header with a table of each archive's SHA-256, size, unpacked size and URL, which is
+  compiled into the app. The
   archive is reproducible: the same runtime always gives the same bytes and the same name.
 - **URL:** `CSWEB_RUNTIME_URL_BASE`, by default
   `https://github.com/sostk/cloudstream-webos-native/releases/download/v<CSWEB_VERSION>`. The release
-  workflow publishes the archive in that release. For tests, the `CSWEB_RUNTIME_URL` environment
-  variable replaces the URL; the SHA-256 check still applies.
+  workflow publishes the archives in that release. Test overrides (environment variables):
+  - `CSWEB_RUNTIME_URL_BASE` replaces where the archives are fetched from; the SHA-256 check still
+    applies.
+  - `CSWEB_RUNTIME_MACHINE` replaces `uname -m`. For example, `armv7l` makes a 64-bit TV take the
+    armv7 runtime.
+  - `CSWEB_FORCE_CURL_FALLBACK=1` skips the TV's libcurl.
 - **First start** (`ui/screens/RuntimeSetupScreen`, `runtime/runtime_install.cpp`):
-  1. Checks the TV first. A 32-bit kernel (`uname -m` other than `aarch64`) is told to install CSWeb TV
-     Legacy. An app folder that cannot be written (e.g. a read-only `/media/cryptofs` install) is told
+  1. Picks the archive for `uname -m` and checks the TV. A kernel this package has no runtime for (a
+     32-bit TV, when built without armv7) is told to install CSWeb TV Legacy. An app folder that cannot be written (e.g. a read-only `/media/cryptofs` install) is told
      to install the full package. Too little free space is reported with the numbers, and a retry is
      offered.
   2. Downloads with the kit's `HttpStream`, which resumes and reconnects (7 attempts). The bytes are
@@ -80,9 +120,16 @@ removes the staging folder.
 
 ## Not done / open
 
+- The combined package is not yet run on a TV. Planned on the C1:
+  - the aarch64 path, and that the log says `net: the TV's libcurl`;
+  - the armv7 path (`CSWEB_RUNTIME_MACHINE=armv7l`);
+  - the fallback libcurl (`CSWEB_FORCE_CURL_FALLBACK=1`).
+
+  A real 32-bit TV still needs a tester.
+
 - Not tested: a download from the real GitHub release URL (it redirects to a CDN), a TV with a
   32-bit kernel, or an install in `/media/cryptofs`.
 - The Homebrew Channel manifest still points at the full package. The slim package is an extra
   release asset.
-- The legacy package always carries its runtime. Its libcurl reads the CA bundle from inside the
-  runtime, so the legacy build refuses `CSWEB_RUNTIME_DOWNLOAD`.
+- The full and legacy packages always carry their runtimes. `CSWEB_RUNTIME_DOWNLOAD` with
+  `CSWEB_LEGACY` is refused, because the slim package already covers 32-bit TVs.

@@ -2,7 +2,7 @@
 //
 // The plugin runtime as a download (docs/runtime/download.md): a package built with
 // CSWEB_RUNTIME_DOWNLOAD carries no runtime-<arch>/ and fetches the archive tools/pack_runtime.py
-// made for it, once, on the first start that finds none.
+// made for the TV's kernel (aarch64 or armv7), once, on the first start that finds none.
 //
 //   <app>/.wnk-state/runtime/<first 16 hex of the archive's SHA-256>/   the installed runtime
 //                                .../<that>/.csweb-runtime            the full SHA-256: complete
@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace csweb::runtime {
 
@@ -33,8 +34,14 @@ struct RuntimeArchive {
     bool valid() const;
 };
 
-// The archive this package downloads (CSWEB_RUNTIME_DOWNLOAD), or an invalid one.
-RuntimeArchive bundled_archive_info();
+// The archives this package can download (CSWEB_RUNTIME_DOWNLOAD; empty otherwise). The environment
+// variable CSWEB_RUNTIME_URL_BASE replaces where they are fetched from (tests); the hashes still apply.
+std::vector<RuntimeArchive> bundled_archives();
+// The one for a kernel (uname -m): aarch64 kernels take the aarch64 runtime, 32-bit ARM kernels
+// (armv7l, armv8l) the armv7 one, the host its own. Invalid when this package has none for it.
+RuntimeArchive archive_for_machine(const std::vector<RuntimeArchive> &archives, const std::string &machine);
+// Whether this package downloads its runtime at all.
+bool downloads_runtime();
 
 std::string runtime_store_dir(const std::string &app_dir);  // <app>/.wnk-state/runtime
 // The installed runtime for `a` under `store`, or empty when it is not (completely) there.
@@ -44,7 +51,7 @@ std::string installed_runtime(const std::string &store, const RuntimeArchive &a)
 // needs CSWeb TV Legacy), a store that cannot be written (an install whose app directory is
 // read-only), or too little free space.
 std::string check_can_install(const std::string &store, const RuntimeArchive &a, const std::string &machine);
-std::string kernel_machine();  // uname -m
+std::string kernel_machine();  // uname -m, or $CSWEB_RUNTIME_MACHINE (tests)
 
 struct InstallProgress {
     int64_t received = 0, total = 0;  // bytes of the archive

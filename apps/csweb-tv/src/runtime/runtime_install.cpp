@@ -63,17 +63,39 @@ bool RuntimeArchive::valid() const {
     return !arch.empty() && core::is_sha256_hex(sha256) && size > 0 && unpacked > 0 && !url.empty();
 }
 
-RuntimeArchive bundled_archive_info() {
-    RuntimeArchive a;
+std::vector<RuntimeArchive> bundled_archives() {
+    std::vector<RuntimeArchive> out;
 #if defined(CSWEB_RUNTIME_DOWNLOAD)
-    a.arch = CSWEB_RUNTIME_ARCH;
-    a.sha256 = CSWEB_RUNTIME_SHA256;
-    a.size = CSWEB_RUNTIME_SIZE;
-    a.unpacked = CSWEB_RUNTIME_UNPACKED;
-    a.url = CSWEB_RUNTIME_URL;
-    if (const char *env = std::getenv("CSWEB_RUNTIME_URL"); env && *env) a.url = env;  // tests
+    const char *base = std::getenv("CSWEB_RUNTIME_URL_BASE");
+    for (const auto &row : kCswebRuntimeArchives) {
+        RuntimeArchive a;
+        a.arch = row.arch;
+        a.sha256 = row.sha256;
+        a.size = row.size;
+        a.unpacked = row.unpacked;
+        a.url = row.url;
+        if (base && *base) a.url = std::string(base) + a.url.substr(a.url.rfind('/'));  // tests
+        out.push_back(std::move(a));
+    }
 #endif
-    return a;
+    return out;
+}
+
+bool downloads_runtime() {
+#if defined(CSWEB_RUNTIME_DOWNLOAD)
+    return true;
+#else
+    return false;
+#endif
+}
+
+RuntimeArchive archive_for_machine(const std::vector<RuntimeArchive> &archives, const std::string &machine) {
+    // armv7l / armv8l: a 32-bit kernel (an armv8 CPU can run one); it cannot run the aarch64 runtime.
+    const std::string want = machine == "aarch64" ? "aarch64" : machine.rfind("arm", 0) == 0 ? "armv7" : machine;
+    for (const auto &a : archives) {
+        if (a.arch == want) return a;
+    }
+    return {};
 }
 
 std::string runtime_store_dir(const std::string &app_dir) { return app_dir + "/.wnk-state/runtime"; }
@@ -85,12 +107,20 @@ std::string installed_runtime(const std::string &store, const RuntimeArchive &a)
 }
 
 std::string kernel_machine() {
+    // Tests: CSWEB_RUNTIME_MACHINE=armv7l makes a 64-bit TV (which also runs 32-bit ARM programs) take
+    // the armv7 runtime, so that path can be tried on one.
+    if (const char *m = std::getenv("CSWEB_RUNTIME_MACHINE"); m && *m) return m;
     struct utsname u {};
     return ::uname(&u) == 0 ? std::string(u.machine) : std::string();
 }
 
 std::string check_can_install(const std::string &store, const RuntimeArchive &a, const std::string &machine) {
-    if (!a.valid()) return "this package does not say which runtime to download";
+    if (!a.valid()) {
+        if (machine.rfind("arm", 0) == 0) {
+            return "this TV runs a 32-bit system (" + machine + ") and this package has no runtime for it: install CSWeb TV Legacy";
+        }
+        return "this package has no plugin runtime for this system (" + (machine.empty() ? std::string("unknown") : machine) + ")";
+    }
     // The runtime's machine must be the kernel's: a 32-bit kernel (armv7l, armv8l) cannot run the
     // aarch64 runtime (docs/legacy-build.md), so such a TV needs the legacy package.
     const bool runs = a.arch == "armv7" ? machine.rfind("arm", 0) == 0 || machine == "aarch64" : machine == a.arch;

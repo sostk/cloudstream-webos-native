@@ -4,6 +4,8 @@
 #   runtime: the plugin runtime (runtime-aarch64) from the pinned inputs (tools/build-runtime.sh),
 #            cached until runtime/ or its inputs change
 #   webos: the full TV package (org.csweb.tv ipk with that runtime), checked by the kit's check-package
+#   webos-slim: the combined slim package (org.csweb.tv without a runtime; downloads the aarch64 or armv7
+#            runtime on first start, docs/runtime/download.md)
 #   runtime-legacy, webos-legacy: the legacy package for TVs with a 32-bit kernel (org.csweb.tv.legacy:
 #            runtime-armv7 and a bundled libcurl, docs/legacy-build.md). Separate jobs, caches and artifacts;
 #            allowed to fail, so they never hold back the jobs above.
@@ -208,32 +210,6 @@ jobs:
         with:
           name: org.csweb.tv-ipk
           path: ${{ env.KIT }}/build/webos-release/dist/org.csweb.tv_*_arm.ipk
-          retention-days: 14
-
-      # The slim package (docs/runtime/download.md): the same app without runtime-aarch64/, which it
-      # downloads on first start. Built beside the full one, reusing its FFmpeg; the runtime archive it
-      # names (SHA-256 built in) is published with the release.
-      - name: Build and check the slim package
-        working-directory: ${{ env.KIT }}
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          cmake --preset webos-release -B build/webos-slim \
-            -DWNK_EXTRA_APP_DIRS="$GITHUB_WORKSPACE/apps/csweb-tv" \
-            -DWNK_FFMPEG_PREFIX="$PWD/build/webos-release/ffmpeg" \
-            -DCSWEB_RUNTIME_DOWNLOAD=ON \
-            ${VERSION:+-DCSWEB_VERSION="$VERSION"}
-          $GITHUB_WORKSPACE/tools/retry-transient.sh cmake --build build/webos-slim -j"$(nproc)" --target csweb-tv-ipk
-          mkdir -p slim
-          for f in build/webos-slim/dist/org.csweb.tv_*_arm.ipk; do cp "$f" "slim/$(basename "${f%.ipk}")-slim.ipk"; done
-          cp build/webos-slim/runtime-archive/runtime-aarch64-*.tar.gz slim/
-          ls -l slim
-
-      - name: Upload the slim package and its runtime
-        uses: actions/upload-artifact@v4
-        with:
-          name: org.csweb.tv-slim
-          path: ${{ env.KIT }}/slim/
           retention-days: 14
 
   # ---- legacy package (docs/legacy-build.md): nothing above depends on these jobs -------------------------
@@ -449,6 +425,100 @@ jobs:
         with:
           name: org.csweb.tv.legacy-ipk
           path: ${{ env.KIT }}/build/webos-legacy/dist/org.csweb.tv.legacy_*_arm.ipk
+          retention-days: 14
+
+  # The combined slim package (docs/runtime/download.md): org.csweb.tv without a runtime, for every TV.
+  # It downloads runtime-aarch64 (64-bit kernels) or runtime-armv7 (32-bit kernels) on first start and
+  # carries the legacy package's libcurl as a fallback for firmware without one. Without the armv7
+  # runtime (its jobs are allowed to fail) it is built for 64-bit TVs only, with a warning.
+  webos-slim:
+    name: webOS package (slim)
+    needs: [runtime, runtime-legacy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends cmake make pkg-config python3 git curl xz-utils
+
+      - name: Check out the kit at the pinned commit
+        run: tools/fetch-kit.sh
+
+      - uses: ./.github/actions/webos-ndk
+
+      - name: Get the aarch64 runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: runtime-aarch64
+
+      - name: Get the armv7 runtime
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: runtime-armv7
+
+      - name: Put the runtimes in place
+        run: |
+          mkdir -p runtime/dist
+          tar -C runtime/dist -xf runtime-aarch64.tar
+          test -f runtime/dist/runtime-aarch64/lib/ld-musl-aarch64.so.1
+          if [[ -f runtime-armv7.tar ]]; then
+            tar -C runtime/dist -xf runtime-armv7.tar
+            test -f runtime/dist/runtime-armv7/trust/ca-bundle.pem
+          else
+            echo "::warning::no armv7 runtime: the slim package will serve 64-bit TVs only"
+          fi
+
+      - name: Cache TorrServer
+        uses: actions/cache@v4
+        with:
+          path: build/torrserver
+          key: torrserver-${{ hashFiles('tools/build-torrserver.sh') }}
+
+      - name: Build TorrServer (torrent and magnet links)
+        run: test -f build/torrserver/torrserver-armv7 || tools/retry-transient.sh tools/build-torrserver.sh
+
+      - name: Cache the bundled FFmpeg
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.KIT }}/build/webos-slim/ffmpeg
+          key: ffmpeg-webos-release-${{ hashFiles('tools/fetch-kit.sh', '.github/actions/webos-ndk/action.yml') }}
+
+      - name: Cache the bundled libcurl sources
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/wnk/libcurl
+          key: libcurl-sources-${{ hashFiles('tools/build-libcurl-webos.sh') }}
+
+      - name: Configure
+        working-directory: ${{ env.KIT }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          cmake --preset webos-release -B build/webos-slim \
+            -DWNK_EXTRA_APP_DIRS="$GITHUB_WORKSPACE/apps/csweb-tv" -DCSWEB_RUNTIME_DOWNLOAD=ON \
+            ${VERSION:+-DCSWEB_VERSION="$VERSION"}
+
+      - name: Build and check the package
+        working-directory: ${{ env.KIT }}
+        run: $GITHUB_WORKSPACE/tools/retry-transient.sh cmake --build build/webos-slim -j"$(nproc)" --target csweb-tv-ipk
+
+      - name: Collect the package and the runtime archives
+        working-directory: ${{ env.KIT }}
+        run: |
+          mkdir -p slim
+          for f in build/webos-slim/dist/org.csweb.tv_*_arm.ipk; do cp "$f" "slim/$(basename "${f%.ipk}")-slim.ipk"; done
+          cp build/webos-slim/runtime-archive/runtime-*.tar.gz slim/
+          ls -l slim
+
+      - name: Upload the package and its runtimes
+        uses: actions/upload-artifact@v4
+        with:
+          name: org.csweb.tv-slim
+          path: ${{ env.KIT }}/slim/
           retention-days: 14
 
   legacy-runtime-test:

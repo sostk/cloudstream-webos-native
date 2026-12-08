@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Compiled in both main and legacy modes: inspect real launch plans without executing ART.
+// Real launch plans without executing ART. The runtime's loader decides the armv7 options, in every
+// package (the slim one downloads either runtime).
 #define WNK_TEST_MAIN
 #include "wnk_test.hpp"
 
@@ -18,7 +19,7 @@ namespace {
 struct Fixture {
     std::filesystem::path root;
     std::string installed, tmp, data;
-    Fixture() {
+    explicit Fixture(const char *loader_name = "ld-musl-x86_64.so.1") {
         char pattern[] = "/tmp/csweb-launch-XXXXXX";
         char *dir = ::mkdtemp(pattern);
         if (!dir) throw std::runtime_error("mkdtemp failed");
@@ -28,8 +29,8 @@ struct Fixture {
         data = (root / "data").string();
         std::filesystem::create_directories(installed + "/lib");
         std::filesystem::create_directories(tmp);
-        // Both launchers support x86_64 for host validation; no runtime code is executed.
-        const std::string loader = installed + "/lib/ld-musl-x86_64.so.1";
+        // An empty file stands for the loader; no runtime code is executed.
+        const std::string loader = installed + "/lib/" + loader_name;
         std::ofstream(loader).close();
         ::chmod(loader.c_str(), 0700);
     }
@@ -57,15 +58,9 @@ TEST("compiler_bootclasspath_matches_vm_and_preserves_order") {
     const std::string bcp = f.tmp + "/rt/usr/lib/java/dex/art/second.jar:" +
                             f.tmp + "/rt/usr/lib/java/dex/art/first.jar";
     CHECK(std::find(plan.spec.args.begin(), plan.spec.args.end(), "-Xbootclasspath:" + bcp) != plan.spec.args.end());
-#ifdef CSWEB_LEGACY
-    const auto compiler_env = boot_env(plan);
-    CHECK_EQ(compiler_env.size(), size_t(1));
-    CHECK_EQ(compiler_env.front(), "BOOTCLASSPATH=" + bcp);
-    CHECK(plan.aot_status.find("compiler bootclasspath inherited") != std::string::npos);
-#else
     CHECK(boot_env(plan).empty());
     CHECK_EQ(plan.aot_status, std::string("ok"));
-#endif
+    CHECK(std::find(plan.spec.args.begin(), plan.spec.args.end(), "-Xint") == plan.spec.args.end());
     CHECK_EQ(plan.spec.env.front(), "PATH=" + f.tmp + "/rt/bin");
 }
 
@@ -84,4 +79,30 @@ TEST("rejected_image_path_has_no_compiler_bootclasspath_override") {
     CHECK(plan.ok);
     CHECK(boot_env(plan).empty());
     CHECK(plan.aot_status.find("AOT built for") != std::string::npos);
+}
+
+TEST("an_armv7_runtime_gets_the_interpreter_and_the_compiler_bootclasspath") {
+    Fixture f("ld-musl-armhf.so.1");
+    f.metadata(f.tmp + "/rt");
+    const auto plan = csweb::runtime::plan_runtime_launch(f.installed, f.tmp, f.data);
+    CHECK(plan.ok);
+    CHECK_EQ(plan.spec.path, f.tmp + "/rt/lib/ld-musl-armhf.so.1");
+    const std::string bcp = f.tmp + "/rt/usr/lib/java/dex/art/second.jar:" +
+                            f.tmp + "/rt/usr/lib/java/dex/art/first.jar";
+    const auto compiler_env = boot_env(plan);
+    CHECK_EQ(compiler_env.size(), size_t(1));
+    CHECK_EQ(compiler_env.front(), "BOOTCLASSPATH=" + bcp);
+    CHECK(std::find(plan.spec.args.begin(), plan.spec.args.end(), "-Xint") != plan.spec.args.end());
+    CHECK(plan.aot_status.find("interpreter (-Xint)") != std::string::npos);
+    CHECK(plan.aot_status.find("compiler bootclasspath inherited") != std::string::npos);
+}
+
+TEST("an_aarch64_runtime_gets_neither") {
+    Fixture f("ld-musl-aarch64.so.1");
+    f.metadata(f.tmp + "/rt");
+    const auto plan = csweb::runtime::plan_runtime_launch(f.installed, f.tmp, f.data);
+    CHECK(plan.ok);
+    CHECK_EQ(plan.spec.path, f.tmp + "/rt/lib/ld-musl-aarch64.so.1");
+    CHECK(boot_env(plan).empty());
+    CHECK(std::find(plan.spec.args.begin(), plan.spec.args.end(), "-Xint") == plan.spec.args.end());
 }

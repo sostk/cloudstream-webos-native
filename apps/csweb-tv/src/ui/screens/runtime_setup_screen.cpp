@@ -30,8 +30,9 @@ RuntimeSetupScreen::RuntimeSetupScreen(app::Services &s, runtime::RuntimeArchive
     auto &col = add<Column>(28);
     col.set_padding({theme::kSafeX, 220, theme::kSafeX, 80});
     col.add<Label>("Getting CSWeb TV ready", TextRole::Title).set_font_size(theme::kDisplay).set_bold(true);
-    auto &intro = col.add<Label>("CSWeb TV runs extensions in a plugin runtime that is downloaded once, now (" +
-                                 mb(archive_.size) + "). Updates of the app download it again only when it changes.");
+    auto &intro = col.add<Label>("CSWeb TV runs extensions in a plugin runtime that is downloaded once, now" +
+                                 (archive_.valid() ? " (" + mb(archive_.size) + ")" : std::string()) +
+                                 ". Updates of the app download it again only when it changes.");
     intro.set_muted(true).set_max_lines(3);
     intro.set_width(Dim::fixed(1300));
     bar_ = &col.add<ProgressBar>();

@@ -124,8 +124,11 @@ jobs:
           ipk="dist-slim/org.csweb.tv_${VERSION}_arm-slim.ipk"
           test -f "$ipk" || { ls -l dist-slim; echo "::error::$ipk not built"; exit 1; }
           n=$(ls dist-slim/runtime-aarch64-*.tar.gz | wc -l)
-          test "$n" = 1 || { ls -l dist-slim; echo "::error::expected one runtime archive, found $n"; exit 1; }
-          (cd dist-slim && sha256sum *.ipk runtime-aarch64-*.tar.gz > SHA256SUMS-slim && cat SHA256SUMS-slim)
+          test "$n" = 1 || { ls -l dist-slim; echo "::error::expected one aarch64 runtime archive, found $n"; exit 1; }
+          if ! ls dist-slim/runtime-armv7-*.tar.gz >/dev/null 2>&1; then
+            echo "::warning::the slim package was built without the armv7 runtime: it serves 64-bit TVs only"
+          fi
+          (cd dist-slim && sha256sum *.ipk runtime-*.tar.gz > SHA256SUMS-slim && cat SHA256SUMS-slim)
 
       # Legacy package (docs/legacy-build.md), optional: published only when CI built it and its runtime
       # has licence notices (runtime/licenses-armv7/); otherwise the release is exactly the main package.
@@ -201,12 +204,20 @@ jobs:
           EOF
           slim_sha=$(grep -- '-slim.ipk' dist-slim/SHA256SUMS-slim | cut -d' ' -f1)
           slim_mb=$(( $(stat -c %s "dist-slim/org.csweb.tv_${VERSION}_arm-slim.ipk") >> 20 ))
-          rt_mb=$(( $(stat -c %s dist-slim/runtime-aarch64-*.tar.gz) >> 20 ))
+          rt64=$(basename dist-slim/runtime-aarch64-*.tar.gz)
+          rt64_mb=$(( $(stat -c %s "dist-slim/$rt64") >> 20 ))
+          rt32=$(cd dist-slim && ls runtime-armv7-*.tar.gz 2>/dev/null || true)
           {
             echo
             echo "**Smaller download:** \`org.csweb.tv_${VERSION}_arm-slim.ipk\` (${slim_mb} MB, SHA-256 \`$slim_sha\`) is the same app without the plugin runtime."
-            echo "On its first start it downloads \`$(basename dist-slim/runtime-aarch64-*.tar.gz)\` (${rt_mb} MB) from this release, checks its SHA-256 and keeps it in the app's folder; an update downloads it again only when the runtime changed."
-            echo "It needs a 64-bit TV and an install the app can write to (Developer Mode, or the Homebrew Channel in /media/developer); otherwise use the full package. See \`docs/runtime/download.md\`."
+            if [[ -n "$rt32" ]]; then
+              rt32_mb=$(( $(stat -c %s "dist-slim/$rt32") >> 20 ))
+              echo "It serves every TV: on its first start it downloads \`$rt64\` (${rt64_mb} MB) on a 64-bit TV or \`$rt32\` (${rt32_mb} MB) on a 32-bit one (webOS 4.x and similar) from this release, checks its SHA-256 and keeps it in the app's folder; an update downloads it again only when the runtime changed."
+              echo "On firmware without libcurl (before webOS 5.3.1) it uses the libcurl it carries."
+            else
+              echo "On its first start it downloads \`$rt64\` (${rt64_mb} MB) from this release, checks its SHA-256 and keeps it in the app's folder; an update downloads it again only when the runtime changed. This build serves 64-bit TVs only."
+            fi
+            echo "It needs an install the app can write to (Developer Mode, or the Homebrew Channel in /media/developer); otherwise use a full package. See \`docs/runtime/download.md\`."
           } >> notes.md
           if [[ -n "$LEGACY_FILES" ]]; then
             legacy_sha=$(cut -d' ' -f1 dist-legacy/SHA256SUMS-legacy)
@@ -233,5 +244,5 @@ jobs:
             --title "CSWeb TV $VERSION" \
             --notes-file notes.md \
             "dist/org.csweb.tv_${VERSION}_arm.ipk" dist/org.csweb.tv.manifest.json dist/SHA256SUMS \
-            "dist-slim/org.csweb.tv_${VERSION}_arm-slim.ipk" dist-slim/runtime-aarch64-*.tar.gz dist-slim/SHA256SUMS-slim \
+            "dist-slim/org.csweb.tv_${VERSION}_arm-slim.ipk" dist-slim/runtime-*.tar.gz dist-slim/SHA256SUMS-slim \
             $LEGACY_FILES  # empty unless the legacy package is published (word-split on purpose)

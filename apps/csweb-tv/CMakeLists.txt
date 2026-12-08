@@ -16,9 +16,10 @@ endif ()
 set(CSWEB_VERSION 0.1.0 CACHE STRING "App version, three integers (the release workflow sets it)")
 get_filename_component(_csweb_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 
-# The kit remains pinned and unmodified. Only the legacy SDL source build gets
-# this third-party guard, after the kit's own SDL patch and before configure.
-if (CSWEB_LEGACY AND WNK_WEBOS)
+# The kit remains pinned and unmodified. Its SDL source build gets this third-party guard, after the
+# kit's own SDL patch and before configure: older compositors (webOS 3/4) may not announce
+# wl_webos_foreign. Only a null check, so every TV build has it (the slim package runs on both kinds).
+if (WNK_WEBOS)
     set_property(TARGET wnk_sdl_webos_ext PROPERTY CSWEB_LEGACY_GUARD_SCRIPT
         "${_csweb_root}/tools/patch-legacy-sdl.py")
     function(csweb_legacy_guard_sdl)
@@ -78,6 +79,8 @@ target_include_directories(csweb_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(csweb_core SYSTEM PUBLIC "${PROJECT_SOURCE_DIR}/third_party")
 find_package(ZLIB REQUIRED)  # runtime download (core/tar_gz.cpp); the firmware's libz.so.1, which FFmpeg needs too
 target_link_libraries(csweb_core PUBLIC wnk_storage wnk_logging wnk_net wnk_async Threads::Threads ZLIB::ZLIB)
+# The package's id, for what must name it (the Starfish video plane, update checks).
+target_compile_definitions(csweb_core PUBLIC CSWEB_APP_ID="${CSWEB_APP_ID}")
 if (CSWEB_LEGACY)
     target_compile_definitions(csweb_core PUBLIC CSWEB_LEGACY)
 endif ()
@@ -91,30 +94,42 @@ set(CSWEB_RUNTIME_URL_BASE "https://github.com/sostk/cloudstream-webos-native/re
     CACHE STRING "Where the runtime archive of a CSWEB_RUNTIME_DOWNLOAD package is published")
 if (CSWEB_RUNTIME_DOWNLOAD)
     if (CSWEB_LEGACY)
-        message(FATAL_ERROR "CSWEB_RUNTIME_DOWNLOAD is for the main package only: the legacy package's libcurl reads its CA bundle from the bundled runtime")
+        message(FATAL_ERROR "CSWEB_RUNTIME_DOWNLOAD builds the combined slim package (org.csweb.tv), which downloads the armv7 runtime itself on 32-bit TVs: build it without CSWEB_LEGACY")
     endif ()
     get_filename_component(_csweb_rt_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
-    # aarch64 on the TV; a host build packs its own runtime so the whole flow can be tried there.
-    set(_csweb_rt_arch aarch64)
-    if (NOT WNK_WEBOS)
-        set(_csweb_rt_arch "${CMAKE_SYSTEM_PROCESSOR}")
+    # On the TV: the aarch64 runtime, and the armv7 one when it was built (then the package also serves
+    # 32-bit-kernel TVs, with a fallback libcurl below). A host build packs its own runtime so the whole
+    # flow can be tried there.
+    set(_csweb_rt_srcs)
+    set(_csweb_slim_armv7 FALSE)
+    if (WNK_WEBOS)
+        list(APPEND _csweb_rt_srcs "${_csweb_rt_root}/runtime/dist/runtime-aarch64")
+        if (EXISTS "${_csweb_rt_root}/runtime/dist/runtime-armv7/MANIFEST.json")
+            list(APPEND _csweb_rt_srcs "${_csweb_rt_root}/runtime/dist/runtime-armv7")
+            set(_csweb_slim_armv7 TRUE)
+        else ()
+            message(WARNING "CSWeb TV slim: runtime/dist/runtime-armv7 missing; this package will not serve 32-bit TVs")
+        endif ()
+    else ()
+        list(APPEND _csweb_rt_srcs "${_csweb_rt_root}/runtime/dist/runtime-${CMAKE_SYSTEM_PROCESSOR}")
     endif ()
-    set(_csweb_rt_src "${_csweb_rt_root}/runtime/dist/runtime-${_csweb_rt_arch}")
-    if (NOT EXISTS "${_csweb_rt_src}/MANIFEST.json")
-        message(FATAL_ERROR "CSWEB_RUNTIME_DOWNLOAD: ${_csweb_rt_src} missing (tools/build-runtime.sh)")
-    endif ()
+    foreach (_csweb_rt_src IN LISTS _csweb_rt_srcs)
+        if (NOT EXISTS "${_csweb_rt_src}/MANIFEST.json")
+            message(FATAL_ERROR "CSWEB_RUNTIME_DOWNLOAD: ${_csweb_rt_src} missing (tools/build-runtime.sh)")
+        endif ()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_csweb_rt_src}/MANIFEST.json")
+    endforeach ()
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     set(_csweb_rt_header "${CMAKE_CURRENT_BINARY_DIR}/generated/csweb_runtime_archive.hpp")
     file(REMOVE_RECURSE "${CMAKE_BINARY_DIR}/runtime-archive")
     execute_process(
-            COMMAND "${Python3_EXECUTABLE}" "${_csweb_rt_root}/tools/pack_runtime.py" "${_csweb_rt_src}"
-                    "${CMAKE_BINARY_DIR}/runtime-archive" "${CSWEB_RUNTIME_URL_BASE}" --header "${_csweb_rt_header}"
+            COMMAND "${Python3_EXECUTABLE}" "${_csweb_rt_root}/tools/pack_runtime.py" --out "${CMAKE_BINARY_DIR}/runtime-archive"
+                    --url-base "${CSWEB_RUNTIME_URL_BASE}" --header "${_csweb_rt_header}" ${_csweb_rt_srcs}
             RESULT_VARIABLE _csweb_rt_rc OUTPUT_VARIABLE _csweb_rt_out ERROR_VARIABLE _csweb_rt_err)
     if (NOT _csweb_rt_rc EQUAL 0)
         message(FATAL_ERROR "tools/pack_runtime.py failed:\n${_csweb_rt_out}\n${_csweb_rt_err}")
     endif ()
-    message(STATUS "CSWeb TV: runtime downloaded on first start: ${_csweb_rt_out}")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_csweb_rt_src}/MANIFEST.json")
+    message(STATUS "CSWeb TV: runtimes downloaded on first start:\n${_csweb_rt_out}")
     target_include_directories(csweb_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_compile_definitions(csweb_core PUBLIC CSWEB_RUNTIME_DOWNLOAD)
 endif ()
@@ -128,27 +143,16 @@ if (WNK_BUILD_TESTS)
         target_link_libraries(csweb_test_${t} PRIVATE csweb_core)
         add_test(NAME csweb.${t} COMMAND csweb_test_${t})
     endforeach ()
-    # Compile the launcher independently in each mode so legacy-only environment changes are covered.
-    foreach (mode main legacy)
-        add_executable(csweb_test_runtime_launcher_${mode}
-                tests/test_runtime_launcher.cpp src/runtime/runtime_launcher.cpp)
-        target_include_directories(csweb_test_runtime_launcher_${mode} PRIVATE
-                "${CMAKE_CURRENT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/tests/unit")
-        target_include_directories(csweb_test_runtime_launcher_${mode} SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party")
-        if (mode STREQUAL "legacy")
-            target_compile_definitions(csweb_test_runtime_launcher_${mode} PRIVATE CSWEB_LEGACY)
-        endif ()
-        add_test(NAME csweb.runtime_launcher_${mode} COMMAND csweb_test_runtime_launcher_${mode})
-        add_executable(csweb_test_child_process_log_${mode}
-                tests/test_child_process_log.cpp src/core/child_process.cpp)
-        target_include_directories(csweb_test_child_process_log_${mode} PRIVATE
-                "${CMAKE_CURRENT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/tests/unit")
-        target_link_libraries(csweb_test_child_process_log_${mode} PRIVATE Threads::Threads)
-        if (mode STREQUAL "legacy")
-            target_compile_definitions(csweb_test_child_process_log_${mode} PRIVATE CSWEB_LEGACY)
-        endif ()
-        add_test(NAME csweb.child_process_log_${mode} COMMAND csweb_test_child_process_log_${mode})
-    endforeach ()
+    add_executable(csweb_test_runtime_launcher tests/test_runtime_launcher.cpp src/runtime/runtime_launcher.cpp)
+    target_include_directories(csweb_test_runtime_launcher PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/tests/unit")
+    target_include_directories(csweb_test_runtime_launcher SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party")
+    add_test(NAME csweb.runtime_launcher COMMAND csweb_test_runtime_launcher)
+    add_executable(csweb_test_child_process_log tests/test_child_process_log.cpp src/core/child_process.cpp)
+    target_include_directories(csweb_test_child_process_log PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/tests/unit")
+    target_link_libraries(csweb_test_child_process_log PRIVATE Threads::Threads)
+    add_test(NAME csweb.child_process_log COMMAND csweb_test_child_process_log)
 endif ()
 
 # ---- csweb_player: link choice, subtitle files, the kit media pipeline for a link ----------------------
@@ -167,6 +171,7 @@ target_link_libraries(csweb_player PUBLIC csweb_core wnk_media wnk_media_ffmpeg 
 # ---- csweb-tv: the app ------------------------------------------------------------------------------
 add_executable(csweb-tv
         src/main.cpp
+        src/app/curl_fallback.cpp
         src/app/application.cpp
         src/app/router.cpp
         src/ui/dialogs/clear_watch_history.cpp
@@ -251,7 +256,36 @@ set(_csweb_runtimes)
 set(_csweb_bundled_libs ${WNK_FFMPEG_RUNTIME_LIBS})
 set(_csweb_extra_dirs "${_csweb_fonts}" "${_csweb_icons}" "${_csweb_brand}" "${_csweb_emoji}" "${_csweb_math}")
 if (CSWEB_RUNTIME_DOWNLOAD)
-    # No runtime in the package: runtime-archive/ (above) holds it for the release.
+    # No runtime in the package: runtime-archive/ (above) holds the archives for the release.
+    if (WNK_WEBOS AND _csweb_slim_armv7)
+        # Firmware before webOS 5.3.1 has no libcurl.so.4, which the kit dlopens for all HTTP, the
+        # runtime download included. The slim package carries the legacy package's libcurl in
+        # curl-fallback/ (not lib/, so the firmware's is found first); app/curl_fallback.cpp loads it
+        # only when the TV has none. It verifies against the CA bundle beside it, at the path where
+        # webOS installs the app (developer mode and Homebrew Channel alike).
+        set(CSWEB_INSTALL_DIR "/media/developer/apps/usr/palm/applications/${CSWEB_APP_ID}" CACHE STRING
+                "Where webOS installs the slim package (the fallback libcurl's CA bundle is under it)")
+        set(_csweb_curl "${CMAKE_BINARY_DIR}/csweb-libcurl")
+        get_filename_component(_csweb_ndk "${WNK_NDK_PREFIX}" DIRECTORY)
+        get_filename_component(_csweb_ndk "${_csweb_ndk}" DIRECTORY)
+        execute_process(
+                COMMAND "${CMAKE_COMMAND}" -E env "WEBOS_NDK=${_csweb_ndk}" "${_csweb_root}/tools/build-libcurl-webos.sh"
+                        "${_csweb_curl}" "${CSWEB_INSTALL_DIR}/curl-fallback/ca-bundle.pem"
+                RESULT_VARIABLE _csweb_curl_rc OUTPUT_VARIABLE _csweb_curl_out ERROR_VARIABLE _csweb_curl_err)
+        if (NOT _csweb_curl_rc EQUAL 0)
+            message(FATAL_ERROR "tools/build-libcurl-webos.sh failed:\n${_csweb_curl_out}\n${_csweb_curl_err}")
+        endif ()
+        set(_csweb_cf "${CMAKE_CURRENT_BINARY_DIR}/curl-fallback-stage/curl-fallback")
+        file(REMOVE_RECURSE "${_csweb_cf}")
+        file(MAKE_DIRECTORY "${_csweb_cf}/licenses")
+        file(COPY_FILE "${_csweb_curl}/lib/libcurl.so.4" "${_csweb_cf}/libcurl.so.4")
+        file(COPY_FILE "${_csweb_root}/runtime/dist/runtime-armv7/trust/ca-bundle.pem" "${_csweb_cf}/ca-bundle.pem")
+        file(COPY "${_csweb_curl}/licenses-libcurl/" DESTINATION "${_csweb_cf}/licenses/libcurl")
+        file(COPY "${_csweb_root}/runtime/dist/runtime-armv7/licenses/texts/ca-certificates/"
+             DESTINATION "${_csweb_cf}/licenses/ca-certificates")
+        list(APPEND _csweb_extra_dirs "${_csweb_cf}")
+        target_compile_definitions(csweb-tv PRIVATE CSWEB_CURL_FALLBACK)
+    endif ()
 elseif (NOT CSWEB_LEGACY)
     if (WNK_WEBOS AND EXISTS "${_csweb_root}/runtime/dist/runtime-aarch64/lib/ld-musl-aarch64.so.1")
         list(APPEND _csweb_runtimes "${_csweb_root}/runtime/dist/runtime-aarch64")
@@ -291,7 +325,9 @@ endif ()
 # the package with its licence and source note, as a private runtime (started as a separate process). Without it torrent links fail with a clear message.
 if (WNK_WEBOS)
     set(_csweb_ts_arch arm64)
-    if (CSWEB_LEGACY)
+    # armv7 in the legacy package, and in the slim one, which runs on both kinds of TV (the app itself
+    # is 32-bit ARM, so every TV runs armv7 programs).
+    if (CSWEB_LEGACY OR CSWEB_RUNTIME_DOWNLOAD)
         set(_csweb_ts_arch armv7)
     endif ()
     set(_csweb_ts_bin "${_csweb_root}/build/torrserver/torrserver-${_csweb_ts_arch}")

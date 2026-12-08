@@ -27,9 +27,8 @@ std::unique_ptr<MediaBackend> make_backend(const DeviceMediaCaps &device) {
     const bool starfish = StarfishBackend::available(&why_sf);
     const bool ndl = NdlBackend::available(&why_ndl);
     StarfishOptions so;
-#if defined(CSWEB_LEGACY)
-    so.app_id = "org.csweb.tv.legacy";  // the ACB video plane (webOS 3/4) names the id SAM knows
-#endif
+    // The ACB video plane (webOS 3/4) names the id SAM knows: this package's, also when $APPID is unset.
+    so.app_id = CSWEB_APP_ID;
     so.dolby_vision = device.dolby_vision == true;
     so.atmos = device.dolby_atmos == true;
     if (starfish && ndl) return std::make_unique<AutoBackend>(std::make_unique<StarfishBackend>(so), std::make_unique<NdlBackend>());

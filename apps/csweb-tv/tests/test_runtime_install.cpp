@@ -266,6 +266,22 @@ TEST("install checks: a 32-bit kernel, a read-only directory") {
         ::mkdir((ro + "/.wnk-state").c_str(), 0555);
         CHECK(runtime::check_can_install(runtime::runtime_store_dir(ro), a, "aarch64").find("full package") != std::string::npos);
     }
+    CHECK(runtime::check_can_install(store, runtime::RuntimeArchive{}, "armv7l").find("CSWeb TV Legacy") != std::string::npos);
+    CHECK(runtime::check_can_install(store, runtime::RuntimeArchive{}, "mips").find("no plugin runtime") != std::string::npos);
     a.unpacked = int64_t(1) << 60;
     CHECK(runtime::check_can_install(store, a, "aarch64").find("not enough space") != std::string::npos);
+}
+
+TEST("the archive follows the kernel") {
+    std::vector<runtime::RuntimeArchive> both(2, archive_for("x"));
+    both[0].arch = "aarch64";
+    both[1].arch = "armv7";
+    CHECK_EQ(runtime::archive_for_machine(both, "aarch64").arch, std::string("aarch64"));
+    CHECK_EQ(runtime::archive_for_machine(both, "armv7l").arch, std::string("armv7"));
+    CHECK_EQ(runtime::archive_for_machine(both, "armv8l").arch, std::string("armv7"));  // 32-bit kernel, 64-bit CPU
+    CHECK(!runtime::archive_for_machine(both, "x86_64").valid());
+    const std::vector<runtime::RuntimeArchive> only64(1, both[0]);
+    CHECK(!runtime::archive_for_machine(only64, "armv7l").valid());
+    const std::vector<runtime::RuntimeArchive> only32(1, both[1]);
+    CHECK(!runtime::archive_for_machine(only32, "aarch64").valid());  // a 64-bit TV takes the aarch64 runtime only
 }

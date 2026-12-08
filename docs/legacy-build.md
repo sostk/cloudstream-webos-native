@@ -36,7 +36,7 @@ Every change is opt-in. Without the new options each script and the app build ex
 | `runtime/native/build-native.sh`, `build-wolfssl.sh` | aarch64 + x86_64 | `armv7` argument |
 | `runtime/make-aot.sh`, `make_dist.py` | aarch64 / x86_64 cases untouched | new `armv7` case |
 | `runtime/tools/notices.py`, `collect-licenses.sh` | `runtime/licenses/` | `CSWEB_LICENSES_DIR=…/licenses-armv7` |
-| app sources | the same preprocessed code | `#ifdef CSWEB_LEGACY` (app id, runtime folder, loader name) |
+| app sources | the same preprocessed code | `#ifdef CSWEB_LEGACY`: app id, title, runtime folder. ART options, video-plane id, log mode and SDL guard are decided at run time in every package (`docs/runtime/download.md`) |
 | `apps/csweb-tv/CMakeLists.txt` | `CSWEB_LEGACY=OFF` | `org.csweb.tv.legacy`, `runtime-armv7`, bundled libcurl |
 | CI | `host`, `runtime`, `webos` unchanged | new `runtime-legacy`, `webos-legacy` jobs, `continue-on-error` |
 | release | the same files | legacy ipk + manifest added only when built **and** `runtime/licenses-armv7/` exists |

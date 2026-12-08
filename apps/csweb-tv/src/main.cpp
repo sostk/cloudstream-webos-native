@@ -2,6 +2,7 @@
 //
 // CSWeb TV: a native webOS app that runs unchanged CloudStream plugins on the TV (apps/csweb-tv/README.md).
 #include "app/application.hpp"
+#include "app/curl_fallback.hpp"
 #include "ui/theme/theme.hpp"
 
 #include <cstdlib>
@@ -16,6 +17,7 @@
 #endif
 
 int main(int argc, char **argv) {
+    csweb::app::load_curl_fallback();  // before the kit loads libcurl (slim package on old firmware)
     wnk::app::AppConfig config;
     config.fallback_app_id = CSWEB_FALLBACK_APP_ID;
     config.title = CSWEB_WINDOW_TITLE;
