@@ -102,7 +102,11 @@ if (CSWEB_RUNTIME_DOWNLOAD)
     # flow can be tried there.
     set(_csweb_rt_srcs)
     set(_csweb_slim_armv7 FALSE)
+    set(_csweb_rt_aot)
     if (WNK_WEBOS)
+        # Each boot image must be compiled for this package's /tmp/<app id>/rt (runtime_launcher.cpp);
+        # runtime-armv7 is built for the legacy package's id: tools/retarget-aot.sh compiles it again.
+        set(_csweb_rt_aot --aot-path "/tmp/${CSWEB_APP_ID}/rt")
         list(APPEND _csweb_rt_srcs "${_csweb_rt_root}/runtime/dist/runtime-aarch64")
         if (EXISTS "${_csweb_rt_root}/runtime/dist/runtime-armv7/MANIFEST.json")
             list(APPEND _csweb_rt_srcs "${_csweb_rt_root}/runtime/dist/runtime-armv7")
@@ -124,7 +128,7 @@ if (CSWEB_RUNTIME_DOWNLOAD)
     file(REMOVE_RECURSE "${CMAKE_BINARY_DIR}/runtime-archive")
     execute_process(
             COMMAND "${Python3_EXECUTABLE}" "${_csweb_rt_root}/tools/pack_runtime.py" --out "${CMAKE_BINARY_DIR}/runtime-archive"
-                    --url-base "${CSWEB_RUNTIME_URL_BASE}" --header "${_csweb_rt_header}" ${_csweb_rt_srcs}
+                    --url-base "${CSWEB_RUNTIME_URL_BASE}" --header "${_csweb_rt_header}" ${_csweb_rt_aot} ${_csweb_rt_srcs}
             RESULT_VARIABLE _csweb_rt_rc OUTPUT_VARIABLE _csweb_rt_out ERROR_VARIABLE _csweb_rt_err)
     if (NOT _csweb_rt_rc EQUAL 0)
         message(FATAL_ERROR "tools/pack_runtime.py failed:\n${_csweb_rt_out}\n${_csweb_rt_err}")

@@ -1,7 +1,8 @@
 # The plugin runtime as a download (combined slim package)
 
-Status: 2026-12-08. 64-bit only version (2026-12-07): tested on the host and on the LG C1 (webOS
-6.5.3). Combined version (2026-12-08): built and tested on the host; **not yet run on a TV**.
+Status: 2026-12-09. 64-bit only version (2026-12-07) and combined version (2026-12-09): tested on the
+host and on the LG C1 (webOS 6.5.3), the 32-bit path and the fallback libcurl through the test overrides
+below. Not yet run on a TV with a 32-bit kernel.
 
 Releases carry three packages:
 
@@ -40,6 +41,14 @@ in every package:
   is one). The full package keeps arm64.
 
 Still build-time: the app id and title of the legacy package, and its bundled libcurl in `lib/`.
+
+- **Boot image path:** ART records the boot class path in the boot image under `/tmp/<app id>/rt`, a
+  symlink the app makes to its runtime (`runtime/make-aot.sh`). `runtime-armv7` is built for the legacy
+  package (`/tmp/org.csweb.tv.legacy/rt`), so CI compiles its boot image again for `/tmp/org.csweb.tv/rt`
+  before packing it for the slim package (`tools/retarget-aot.sh`, about 2 minutes). Without that, the
+  app starts it without the image: on the C1 the runtime took 5.1 s instead of 1.7 s to start and plugins
+  up to 41 s instead of 17 s to load. `pack_runtime.py --aot-path` refuses a runtime compiled for another
+  path, so this cannot happen silently again.
 
 ## How it works
 
@@ -115,17 +124,35 @@ removes the staging folder.
   - A second start with the server stopped went straight to the home page.
   - The full package installed over it then removed `.wnk-state/runtime` on start and ran from its own
     `runtime-aarch64/`; free space went back to 414 MB.
+- LG C1, webOS 6.5.3 (2026-12-09), the combined package (0.9.2, 24.7 MB) built with CI's runtimes of
+  `54dc67c` and the armv7 boot image compiled for `org.csweb.tv`, archives from a LAN server:
+  - **64-bit:** launched from the launcher. `net: the TV's libcurl`. `runtime-aarch64` (74.8 MB)
+    downloaded and installed in 17 s, `AOT: ok`, runtime ready 0.9 s later, all 12 plugins loaded,
+    home page shown.
+  - **32-bit path** (`CSWEB_RUNTIME_MACHINE=armv7l`, started in the app's jail): `runtime-armv7`
+    (72.7 MB) downloaded and installed in 19 s, and the aarch64 runtime removed. The log said
+    `AOT: ok; interpreter (-Xint); compiler bootclasspath inherited`, with the runtime ready 1.7 s
+    later. All 12 plugins loaded (2.8–18 s, interpreter) and the home page was shown; the process
+    mapped `ld-musl-armhf.so.1`.
+  - **Fallback libcurl** (`CSWEB_FORCE_CURL_FALLBACK=1`): the log said `net: the package's libcurl
+    (curl-fallback/)` and `libcurl/8.23.0 mbedTLS/3.6.7`, and the process mapped
+    `curl-fallback/libcurl.so.4`. With the image cache emptied, the posters were fetched again over
+    HTTPS from four hosts (image.tmdb.org and others) with the package's CA bundle.
+  - The full package installed afterwards removed both downloaded runtimes on start (625 MB free again).
+  - Found and fixed in this test: the armv7 boot image path (above). Seen in every package, not caused
+    by the slim one: on aarch64, ART's compiler for plugins fails (`dex2oat … Failed to match oat boot
+    class path`, 12 times, also in the full package), so plugins run without that compilation. The armv7
+    runtime avoids it through the `BOOTCLASSPATH` variable.
+  - A test instance started through `jailer` keeps running after the launcher closes the app, and a
+    second instance then cannot reach the TV's bus (DB8 "unavailable"). Stop it by pid after a test.
 - Slim TV package: `check-package` passes. Its DT_NEEDED gains `libz.so.1`, which is already
   required by the bundled FFmpeg.
 
 ## Not done / open
 
-- The combined package is not yet run on a TV. Planned on the C1:
-  - the aarch64 path, and that the log says `net: the TV's libcurl`;
-  - the armv7 path (`CSWEB_RUNTIME_MACHINE=armv7l`);
-  - the fallback libcurl (`CSWEB_FORCE_CURL_FALLBACK=1`).
-
-  A real 32-bit TV still needs a tester.
+- A real 32-bit TV still needs a tester; the C1 covered the armv7 path on its 64-bit kernel.
+- aarch64: give the plugin compiler the boot class path, as on armv7 (the `dex2oat` failures above),
+  then measure plugin load times on the TV.
 
 - Not tested: a download from the real GitHub release URL (it redirects to a CDN), a TV with a
   32-bit kernel, or an install in `/media/cryptofs`.

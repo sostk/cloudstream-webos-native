@@ -15,10 +15,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 TOOL = ROOT / "tools/pack_runtime.py"
 
 
-def pack(runtimes, out, header=None):
+def pack(runtimes, out, header=None, aot_path=None):
     args = [sys.executable, "-I", str(TOOL), "--out", str(out), "--url-base", "https://example.invalid/v1/"]
     if header:
         args += ["--header", str(header)]
+    if aot_path:
+        args += ["--aot-path", aot_path]
     if not isinstance(runtimes, list):
         runtimes = [runtimes]
     return subprocess.run(args + [str(r) for r in runtimes], capture_output=True, text=True)
@@ -85,6 +87,20 @@ class PackRuntimeTest(unittest.TestCase):
             other = d / "notruntime"
             other.mkdir()
             self.assertNotEqual(pack(other, d / "a").returncode, 0)
+
+    def test_boot_image_for_another_app_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            rt = self.make_runtime(d, "runtime-armv7")
+            # No AOT.json: started imageless whatever the path, so it packs.
+            self.assertEqual(pack(rt, d / "a", aot_path="/tmp/org.csweb.tv/rt").returncode, 0)
+            (rt / "AOT.json").write_text(json.dumps({"stable_path": "/tmp/org.csweb.tv.legacy/rt"}))
+            r = pack(rt, d / "b", aot_path="/tmp/org.csweb.tv/rt")
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("retarget-aot.sh", r.stderr)
+            self.assertFalse((d / "b").exists())
+            self.assertEqual(pack(rt, d / "c", aot_path="/tmp/org.csweb.tv.legacy/rt").returncode, 0)
+            self.assertEqual(pack(rt, d / "d").returncode, 0)  # without the option nothing is checked
 
 
 if __name__ == "__main__":

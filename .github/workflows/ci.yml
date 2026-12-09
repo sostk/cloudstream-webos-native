@@ -472,6 +472,13 @@ jobs:
             echo "::warning::no armv7 runtime: the slim package will serve 64-bit TVs only"
           fi
 
+      # runtime-armv7's boot image is compiled for the legacy package (/tmp/org.csweb.tv.legacy/rt); the slim
+      # package is org.csweb.tv and would start it without the image (runtime and plugins 2-3x slower to start, TV test
+      # 2026-12-09). Compile it again for /tmp/org.csweb.tv/rt (about 2 minutes, dex2oat under qemu-arm).
+      - name: Compile the armv7 boot image for the slim package
+        if: hashFiles('runtime/dist/runtime-armv7/AOT.json') != ''
+        run: tools/retry-transient.sh tools/retarget-aot.sh runtime/dist/runtime-armv7 /tmp/org.csweb.tv/rt
+
       - name: Cache TorrServer
         uses: actions/cache@v4
         with:

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Pack plugin runtime directories as the archives a CSWEB_RUNTIME_DOWNLOAD package downloads.
 
-usage: pack_runtime.py --out <dir> --url-base <url> [--header <file>] <runtime dir>...
+usage: pack_runtime.py --out <dir> --url-base <url> [--header <file>] [--aot-path <path>] <runtime dir>...
    e.g. pack_runtime.py --out build/rt --header gen/x.hpp \
             --url-base https://github.com/sostk/cloudstream-webos-native/releases/download/v0.9.3 \
             runtime/dist/runtime-aarch64 runtime/dist/runtime-armv7
@@ -14,6 +14,10 @@ one for the TV's kernel. The archive is what core/tar_gz.cpp accepts, and is rep
 same input: ustar entries sorted by name under runtime-<arch>/, regular files and directories only,
 uid/gid 0, fixed mtime, mode 0755 (directories, files with an execute bit) or 0644, gzip without a
 name or time. Symlinks, devices and anything else in the directory are refused.
+
+With --aot-path (/tmp/<app id>/rt of the package), a runtime whose boot image (AOT.json) was compiled
+for another path is refused: the app would start it without the image. tools/retarget-aot.sh compiles
+it again for that path.
 """
 import argparse
 import gzip
@@ -45,11 +49,24 @@ def entries(root):
     return sorted(out, key=lambda e: e[0])
 
 
-def pack(runtime, out, url_base):
+def check_aot(runtime, aot_path):
+    try:
+        with open(os.path.join(runtime, "AOT.json")) as f:
+            stable = json.load(f).get("stable_path")
+    except FileNotFoundError:
+        return  # no boot image: started imageless whatever the path
+    if stable != aot_path:
+        sys.exit(f"pack_runtime: {runtime}: boot image compiled for {stable}, but this package links {aot_path}; "
+                 f"run tools/retarget-aot.sh {runtime} {aot_path}")
+
+
+def pack(runtime, out, url_base, aot_path=None):
     root = os.path.abspath(runtime)
     top = os.path.basename(root.rstrip("/"))
     if not top.startswith("runtime-"):
         sys.exit(f"pack_runtime: {runtime}: the directory must be named runtime-<arch>")
+    if aot_path:
+        check_aot(root, aot_path)
     arch = top[len("runtime-"):]
     raw = io.BytesIO()
     unpacked = 0
@@ -87,9 +104,10 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--url-base", required=True)
     ap.add_argument("--header")
+    ap.add_argument("--aot-path")
     ap.add_argument("runtimes", nargs="+")
     args = ap.parse_args()
-    infos = [pack(r, args.out, args.url_base) for r in args.runtimes]
+    infos = [pack(r, args.out, args.url_base, args.aot_path) for r in args.runtimes]
     if len({i["arch"] for i in infos}) != len(infos):
         sys.exit("pack_runtime: two runtimes of the same architecture")
     if args.header:
