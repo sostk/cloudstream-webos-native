@@ -239,7 +239,8 @@ void Application::on_start(wnk::app::Context &ctx) {
     }
     // The splash over all of it (CloudStream's splash_background); it fades into the screen below.
     if (std::getenv("CSWEB_NO_SPLASH") == nullptr) {
-        nav_->push(ui, std::make_unique<ui::SplashScreen>([this](wnk::ui::Ui &u) { router_->back(u); }));
+        nav_->push(ui, std::make_unique<ui::SplashScreen>([this](wnk::ui::Ui &u) { router_->back(u); },
+                                                             [this] { return plugins_->started(); }));
     }
     open_link(ui, ctx.launch().params_json);
 }

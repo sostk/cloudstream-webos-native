@@ -36,6 +36,14 @@ start, setup and profile screens. The flows are unchanged.
   into. Found there and fixed: wide pictures sent as posters now fill the hero, long source names are cut
   before they reach the poster.
 
+## Home while loading (2026-12-16)
+Home keeps its layout from the start: pulsing shapes in the hero's and the rows' places until the source
+answers, "taking a while" after 10 s, and a message with Try again / Choose a source when it fails. The same
+when the source is changed or its plugin is replaced; other plugins leave Home alone. The splash waits for
+the stored plugins to be read (4 s at most). Checked on the host with the plugin runtime paused (app start,
+slow source, changed source, plugin that does not load); replacing the shown source's plugin was not run.
+ctest 144/144. Not yet on the TV. Next: remember each source's last Home page.
+
 ## Completed work
 - Phases 0-1: audits, TV probe, runtime evaluation, Android compat layer + csloader, plugin resources and
   settings dialogs, relocatable runtime, on-TV plugin execution, long-lived runtime service, AOT runtime.

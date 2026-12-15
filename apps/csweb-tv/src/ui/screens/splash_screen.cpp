@@ -28,7 +28,8 @@ class WebOsLabel : public View {
 };
 }  // namespace
 
-SplashScreen::SplashScreen(std::function<void(Ui &)> done) : Screen("CloudStream"), done_(std::move(done)) {
+SplashScreen::SplashScreen(std::function<void(Ui &)> done, std::function<bool()> ready)
+    : Screen("CloudStream"), done_(std::move(done)), ready_(std::move(ready)) {
     name = "splash";
     set_background(theme::kBackground);
     add<CloudHills>();
@@ -51,7 +52,7 @@ void SplashScreen::update(Ui &ui, float dt) {
     Screen::update(ui, dt);
     if (!done_) return;
     elapsed_ += std::min(dt, 0.1f);  // the first frames carry the start-up time
-    if (elapsed_ >= kSeconds) {
+    if (elapsed_ >= kMostSeconds || (elapsed_ >= kSeconds && (!ready_ || ready_()))) {
         auto done = std::move(done_);
         done_ = nullptr;
         done(ui);

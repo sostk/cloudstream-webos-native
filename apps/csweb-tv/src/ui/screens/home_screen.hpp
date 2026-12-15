@@ -7,7 +7,8 @@
 //     or one after another with the provider's delay when it sets sequentialMainPage;
 //   - each section is a row; the hero shows an item picked from the shuffled, de-duplicated items,
 //     with its full details loaded (CloudStream's preview: backdrop, plot);
-//   - no provider or no plugins: an empty state that leads to Extensions;
+//   - the hero's place is always there: pulsing shapes while the source loads (and its first rows), the
+//     featured title, or a message (no plugins, no source, a source that failed) with what to do;
 //   - above the provider's rows, Continue watching (HomeViewModel.getResumeWatching): the shows with
 //     an episode to resume, most recent first; choosing one opens it and resumes.
 #pragma once
@@ -22,12 +23,14 @@
 #include <deque>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace csweb::ui {
 
 class HeroArt;
 class PillButton;
+class Skeleton;
 
 class HomeScreen : public MenuScreen {
  public:
@@ -61,10 +64,18 @@ class HomeScreen : public MenuScreen {
     void rebuild_row(Row &row);
     void pick_hero();
     void show_hero(const runtime::Details &d);
-    void set_banner(bool shown);
     void open_provider_picker(wnk::ui::Ui &ui);
-    enum class StateAction { None, Extensions, ChooseSource };
-    void set_state_text(const std::string &text, StateAction action);
+    enum class Phase { Loading, Message, Ready };
+    enum class StateAction { None, Extensions, ChooseSource, Retry };  // Retry comes with Choose a source
+    std::string wanted_provider() const;  // the stored choice, loaded or not; "" for none
+    void clear_page();                    // the source's rows and featured title go
+    void show_loading();
+    void show_message(const std::string &text, StateAction action);
+    void state_text(const std::string &text, StateAction action);
+    void retry(wnk::ui::Ui &ui);
+    void show_item_as_hero(const runtime::SearchResult &item);  // when its details do not come
+    // The first and last button in the hero's place; null when there is none.
+    std::pair<wnk::ui::View *, wnk::ui::View *> hero_buttons() const;
     void cancel_requests();
     void rebuild_resume();
     // "Because you watched …" (issue #37): the most recent Continue watching show's recommendations
@@ -78,6 +89,12 @@ class HomeScreen : public MenuScreen {
     std::vector<runtime::RuntimeClient::RequestId> requests_;
     std::vector<std::string> hero_seen_;
     bool hero_set_ = false;
+    Phase phase_ = Phase::Message;
+    float waited_ = 0;        // seconds in this stage of loading
+    bool failed_ = false;     // a section of this source ended in an error
+    float hero_in_ = 0;       // 0..1, the featured title fading in
+    runtime::SearchResult hero_asked_;  // whose details are on their way
+    Skeleton *hero_skeleton_ = nullptr, *rows_skeleton_ = nullptr;
     mutable std::mt19937 rng_{std::random_device{}()};
 
     wnk::ui::View *banner_ = nullptr;  // the featured title: artwork with hero_ over it
@@ -95,7 +112,7 @@ class HomeScreen : public MenuScreen {
     runtime::SearchResult hero_item_;
     wnk::ui::Column *state_ = nullptr;
     wnk::ui::Label *state_text_ = nullptr;
-    PillButton *state_button_ = nullptr;
+    PillButton *state_button_ = nullptr, *state_choose_ = nullptr;
     StateAction state_action_ = StateAction::None;
     wnk::ui::Column *rows_box_ = nullptr;
     wnk::ui::Row *resume_title_ = nullptr;  // the title and CloudStream's Clear history button

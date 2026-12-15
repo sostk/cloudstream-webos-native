@@ -202,6 +202,7 @@ add_executable(csweb-tv
         src/ui/widgets/pill_button.cpp
         src/ui/widgets/pin_pad.cpp
         src/ui/widgets/poster_card.cpp
+        src/ui/widgets/skeleton.cpp
         src/ui/widgets/profile_avatar.cpp
         src/ui/widgets/quality_badge.cpp
         src/ui/widgets/seek_bar.cpp

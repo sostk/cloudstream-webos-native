@@ -252,7 +252,10 @@ void PluginManager::reload(const std::string &id) {
     for (const auto &p : installed_) {
         if (p.id != id || !p.enabled) continue;
         const InstalledPlugin copy = p;
-        unload_plugin(id, [this, copy] { load_plugin(copy); });
+        unload_plugin(id, [this, copy] {
+            load_plugin(copy);
+            changed();  // its providers are gone until it is back
+        });
         return;
     }
 }

@@ -128,7 +128,7 @@ void PillButton::draw(Ui &ui) {
     const float suffix_w = suffix_.empty() ? 0 : r.measure_text(s, suffix_);
     const float room = f.w - pad * 2 - icon - suffix_w;
     std::string shown = text();
-    if (r.measure_text(s, shown) > room + 0.5f) {  // text that fits exactly is not cut by rounding
+    if (r.measure_text(s, shown) > room + 4) {  // text measured to fit is not cut by rounding (the padding takes it)
         const auto lines = Label::wrap(r, s, shown, std::max(room, 0.0f), 1);
         shown = lines.empty() ? std::string() : lines.front();
     }

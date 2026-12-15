@@ -10,6 +10,7 @@
 #include "ui/widgets/pill_button.hpp"
 #include "ui/widgets/poster_card.hpp"
 #include "ui/widgets/side_menu.hpp"
+#include "ui/widgets/skeleton.hpp"
 #include "ui/widgets/type_chips.hpp"
 
 #include "wnk/log.hpp"
@@ -35,7 +36,30 @@ constexpr wnk::Size kStillCell = PosterCard::cell(theme::kStillW, theme::kStillH
 constexpr wnk::Size kResumeCell = PosterCard::cell(theme::kStillW, theme::kStillH, true);
 constexpr float kStillAspect = theme::kStillH / theme::kStillW;
 constexpr float kBannerH = 580;   // the featured title, edge to edge at the top
-constexpr float kTopClear = 170;  // below the source button, when there is no featured title
+constexpr float kSlowSeconds = 10;     // after this a loading source says so and offers another
+constexpr float kHeroWaitSeconds = 8;  // a featured title's details, once there are rows
+
+// The featured title's shape: name, line of facts, two buttons.
+std::vector<Skeleton::Shape> hero_shapes() {
+    const float x = theme::kContentX;
+    return {{{x, 170, 620, 92}, 26}, {{x, 290, 380, 36}, 14}, {{x, 368, 220, theme::kPillH}, 30}, {{x + 240, 368, 290, theme::kPillH}, 30}};
+}
+
+// Two rows of posters with their titles.
+constexpr float kShapeRowH = 60 + PosterCard::row_height(kPosterCell);
+std::vector<Skeleton::Shape> row_shapes() {
+    std::vector<Skeleton::Shape> out;
+    for (int row = 0; row < 2; row++) {
+        const float y = row * kShapeRowH;
+        out.push_back({{kRowLead, y + 10, 300, 36}, 14});
+        for (int i = 0; i < 7; i++) {
+            const float x = kRowLead + i * (kPosterCell.w + PosterCard::kSpacing), top = y + 60 + kRowLead;
+            out.push_back({{x, top, theme::kPosterW, theme::kPosterH}, 22});
+            out.push_back({{x + 4, top + theme::kPosterH + 22, 180, 26}, 10});
+        }
+    }
+    return out;
+}
 
 // Row titles line up with the pictures; the rows themselves start kRowLead further left, with room
 // for a focused card.
@@ -59,7 +83,6 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     // (home_preview_info_btt), not a background behind every row; it scrolls away with the page.
     banner_ = &page.add<View>();
     banner_->set_width(Dim::fill()).set_height(Dim::fixed(kBannerH));
-    banner_->set_visible(false);
     art_ = &banner_->add<HeroArt>();
     art_->set_width(Dim::fill()).set_height(Dim::fill());
     hero_ = &banner_->add<Column>(18);
@@ -70,6 +93,7 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
 
     content_ = &page.add<Column>(8);
     content_->set_width(Dim::fill());
+    content_->set_padding({theme::kContentX - kRowLead, 22, 0, 60});
 
     hero_title_ = &hero_->add<Label>("", TextRole::Title);
     hero_title_->set_font_size(theme::kHero).set_bold(true).set_max_lines(2);
@@ -85,16 +109,26 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
                                           [this](Ui &) { pick_hero(); }, theme::kPillH);
     hero_info_->name = "home.hero.another";
 
-    state_ = &content_->add<Column>(28);
-    state_->set_padding({kRowLead, 0, theme::kSafeX, 30});
-    state_text_ = &state_->add<Label>("Loading plugins…", TextRole::Title);
-    state_text_->set_max_lines(3);
-    state_button_ = &state_->add<PillButton>("Open extensions", "extensions", PillButton::Style::Primary, [this](Ui &ui) {
+    hero_skeleton_ = &banner_->add<Skeleton>(hero_shapes());
+    hero_skeleton_->set_ground(true);
+    hero_skeleton_->set_width(Dim::fill()).set_height(Dim::fill());
+
+    state_ = &banner_->add<Column>(28);
+    state_->set_width(Dim::fixed(theme::kContentX + 1060)).set_height(Dim::fill());
+    state_->set_padding({theme::kContentX, 60, 0, 0});
+    state_->set_justify(Align::Center);
+    state_text_ = &state_->add<Label>("", TextRole::Title);
+    state_text_->set_bold(true).set_max_lines(4);
+    auto &state_buttons = state_->add<wnk::ui::Row>(20);
+    state_button_ = &state_buttons.add<PillButton>("Open extensions", "extensions", PillButton::Style::Primary, [this](Ui &ui) {
         if (state_action_ == StateAction::Extensions) s_.router->open_extensions(ui);
+        else if (state_action_ == StateAction::Retry) retry(ui);
         else open_provider_picker(ui);
-    });
+    }, theme::kPillH);
     state_button_->name = "home.state.action";
-    state_button_->set_visible(false);
+    state_choose_ = &state_buttons.add<PillButton>("Choose a source", "extensions", PillButton::Style::Glass,
+                                                   [this](Ui &ui) { open_provider_picker(ui); }, theme::kPillH);
+    state_choose_->name = "home.state.choose";
 
     resume_title_ = &content_->add<wnk::ui::Row>(20);
     row_title(*resume_title_, "Continue watching").set_align(Align::Start, Align::Center);
@@ -102,7 +136,8 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
                                                         [this](Ui &ui) {
         // The row goes away with its button: keep focus near it, not on the profile button.
         confirm_clear_watch_history(ui, s_, [this](Ui &u) {
-            u.focus(banner_->visible() ? static_cast<View *>(hero_play_) : menu_->current());
+            View *at = hero_buttons().first;
+            u.focus(at != nullptr ? at : menu_->current());
         });
     }, 56);
     clear_resume.name = "home.resume.clear";
@@ -137,6 +172,8 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     });
     rebuild_resume();
 
+    rows_skeleton_ = &content_->add<Skeleton>(row_shapes());
+    rows_skeleton_->set_width(Dim::fill()).set_height(Dim::fixed(kShapeRowH * 2));
     rows_box_ = &content_->add<Column>(8);
 
     auto &corner = layers.add<wnk::ui::Row>(28);
@@ -150,7 +187,7 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     provider_button_->name = "home.provider";
 
     add_menu(*s_.router, SideMenu::Item::Home);
-    set_banner(false);
+    show_loading();
 
     plugins_sub_ = s_.plugins_changed.subscribe([this] {
         if (Ui *u = ui()) refresh(*u);
@@ -246,57 +283,124 @@ std::string HomeScreen::random_provider() const {
     return with_home[std::uniform_int_distribution<size_t>(0, with_home.size() - 1)(rng_)];
 }
 
-void HomeScreen::set_state_text(const std::string &text, StateAction action) {
-    state_->set_visible(!text.empty());
-    state_text_->set_text(text);
-    state_action_ = action;
-    state_button_->set_visible(action != StateAction::None);
-    state_button_->set_text(action == StateAction::Extensions ? "Open extensions" : "Choose a source");
-    state_button_->set_icon(action == StateAction::Extensions ? "extensions" : "chevron-down");
+std::string HomeScreen::wanted_provider() const {
+    const std::string want = s_.settings->get_string(kHomeProvider);
+    return want == kNoneProvider ? std::string() : want;
 }
 
-void HomeScreen::refresh(Ui &ui) {
-    update_because();  // the runtime or the show's plugin may have become ready
-    if (s_.runtime->state() == runtime::RuntimeClient::State::Failed) {
-        set_state_text("The plugin runtime could not start: " + s_.runtime->last_error(), StateAction::None);
-        provider_button_->set_text("Source");
-        return;
-    }
-    if (s_.plugins->installed().empty() && !s_.plugins->loading()) {
-        set_state_text("No extensions installed yet. Add a repository, then install the plugins you want.",
-                       StateAction::Extensions);
-        provider_button_->set_text("Source");
-        return;
-    }
-    const std::string want = chosen_provider();
-    if (want.empty() && s_.plugins->loading()) {
-        set_state_text("Loading plugins…", StateAction::None);  // the stored provider may still load
-        return;
-    }
-    if (want == provider_ && (!rows_.empty() || !requests_.empty() || !pending_.empty())) return;
-    load(ui, want);
-}
-
-void HomeScreen::load(Ui &ui, const std::string &provider) {
+void HomeScreen::clear_page() {
     cancel_requests();
     rows_.clear();
     rows_box_->clear_children();
     hero_seen_.clear();
     hero_set_ = false;
-    set_banner(false);
+    failed_ = false;
     art_->set_art({}, {});
+}
+
+void HomeScreen::show_loading() {
+    phase_ = Phase::Loading;
+    waited_ = 0;
+    hero_in_ = 0;
+    state_->set_visible(false);
+    hero_->set_visible(false);
+    hero_skeleton_->set_shapes(hero_shapes());
+    hero_skeleton_->set_loading(true);
+    rows_skeleton_->set_loading(true);
+}
+
+void HomeScreen::state_text(const std::string &text, StateAction action) {
+    state_action_ = action;
+    state_text_->set_text(text);
+    state_button_->set_visible(action != StateAction::None);
+    state_choose_->set_visible(action == StateAction::Retry);
+    state_button_->set_text(action == StateAction::Extensions ? "Open extensions"
+                            : action == StateAction::Retry    ? "Try again"
+                                                              : "Choose a source");
+    state_button_->set_icon(action == StateAction::Retry ? "refresh" : "extensions");
+    state_->set_visible(true);
+}
+
+void HomeScreen::show_message(const std::string &text, StateAction action) {
+    phase_ = Phase::Message;
+    hero_->set_visible(false);
+    hero_skeleton_->set_loading(false);
+    rows_skeleton_->set_loading(false);
+    rows_skeleton_->set_visible(false);
+    state_text(text, action);
+}
+
+void HomeScreen::retry(Ui &ui) {
+    ui.focus(provider_button_);  // the button pressed goes away
+    if (!provider_.empty()) {
+        load(ui, provider_);
+        return;
+    }
+    // The chosen source is missing: perhaps its plugin is one of those that did not load.
+    std::vector<std::string> failed;
+    for (const auto &[id, error] : s_.plugins->load_errors()) if (!error.empty()) failed.push_back(id);
+    for (const auto &id : failed) s_.plugins->reload(id);
+    refresh(ui);
+}
+
+void HomeScreen::refresh(Ui &ui) {
+    update_because();  // the runtime or the show's plugin may have become ready
+    const std::string stored = wanted_provider();
+    if (s_.runtime->state() == runtime::RuntimeClient::State::Failed) {
+        show_message("The plugin runtime could not start: " + s_.runtime->last_error(), StateAction::None);
+        provider_button_->set_text("Source");
+        return;
+    }
+    if (s_.plugins->installed().empty() && !s_.plugins->loading()) {
+        clear_page();
+        provider_.clear();
+        show_message("No extensions installed yet. Add a repository, then install the plugins you want.",
+                     StateAction::Extensions);
+        provider_button_->set_text("Source");
+        return;
+    }
+    const std::string want = chosen_provider();
+    if (want.empty() && s_.plugins->loading()) {
+        // The stored source may still load, or it was shown and its plugin is being replaced.
+        if (phase_ != Phase::Loading || !provider_.empty()) {
+            clear_page();
+            provider_.clear();
+            show_loading();
+        }
+        provider_button_->set_text(stored.empty() ? "Source" : stored);
+        return;
+    }
+    if (want.empty() && !stored.empty()) {
+        clear_page();
+        provider_.clear();
+        const auto &errors = s_.plugins->load_errors();
+        const bool failed = std::any_of(errors.begin(), errors.end(), [](const auto &e) { return !e.second.empty(); });
+        show_message(stored + (failed ? " did not load." : " is not installed any more."),
+                     failed ? StateAction::Retry : StateAction::ChooseSource);
+        provider_button_->set_text("Source");
+        return;
+    }
+    // Other plugins coming and going leave the page alone; so does a message about this source, which
+    // has its own Try again.
+    if (want == provider_ && !want.empty() &&
+        (!rows_.empty() || !requests_.empty() || !pending_.empty() || phase_ == Phase::Message)) return;
+    load(ui, want);
+}
+
+void HomeScreen::load(Ui &ui, const std::string &provider) {
+    clear_page();
     provider_ = provider;
     provider_button_->set_text(provider.empty() ? "Source: none" : provider);
     if (provider.empty()) {
-        set_state_text("Choose the source shown here, or use Search.", StateAction::ChooseSource);
+        show_message("Choose the source shown here, or use Search.", StateAction::ChooseSource);
         return;
     }
     const runtime::Provider *p = s_.plugins->provider(provider);
     if (!p || !p->has_main_page || p->main_page.empty()) {
-        set_state_text(provider + " has no home page. Choose another source, or use Search.", StateAction::ChooseSource);
+        show_message(provider + " has no home page. Choose another source, or use Search.", StateAction::ChooseSource);
         return;
     }
-    set_state_text("Loading " + provider + "…", StateAction::None);
+    show_loading();
     WNK_LOGI(kCat, "home: %s, %zu sections%s", provider.c_str(), p->main_page.size(), p->sequential_main_page ? " (sequential)" : "");
     const double now = ui.now_ms();
     requested_ms_ = now;
@@ -308,19 +412,26 @@ void HomeScreen::load(Ui &ui, const std::string &provider) {
     // Sequential providers: one section at a time (the next is scheduled when the previous ends).
 }
 
+std::pair<View *, View *> HomeScreen::hero_buttons() const {
+    if (hero_->visible()) return {hero_play_, hero_info_};
+    if (!state_->visible() || !state_button_->visible()) return {nullptr, nullptr};
+    return {state_button_, state_choose_->visible() ? state_choose_ : state_button_};
+}
+
 bool HomeScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
     using wnk::input::Action;
-    if (e.phase != wnk::input::Phase::Release && banner_->visible()) {
+    const auto [first, last] = hero_buttons();
+    if (e.phase != wnk::input::Phase::Release && first != nullptr) {
         // The source button stands in the far corner: from the hero's buttons Up, or Right past the last.
-        const bool at_source = ui.is_focused(provider_button_), last = ui.is_focused(hero_info_);
-        if ((e.action == Action::Up && (last || ui.is_focused(hero_play_))) || (e.action == Action::Right && last)) {
+        const bool at_last = ui.is_focused(last), at_hero = at_last || ui.is_focused(first);
+        if ((e.action == Action::Up && at_hero) || (e.action == Action::Right && at_last)) {
             ui.focus(provider_button_);
             return true;
         }
         // Down to the titles, not to "Clear history", which is nearer (Up from the row reaches it).
-        if (e.action == Action::Down && resume_rail_->visible() && (last || ui.is_focused(hero_play_))) return ui.focus_within(resume_rail_);
-        if (at_source && (e.action == Action::Down || e.action == Action::Left)) {
-            ui.focus(hero_info_);
+        if (e.action == Action::Down && resume_rail_->visible() && at_hero) return ui.focus_within(resume_rail_);
+        if (ui.is_focused(provider_button_) && (e.action == Action::Down || e.action == Action::Left)) {
+            ui.focus(last);
             return true;
         }
     }
@@ -330,10 +441,26 @@ bool HomeScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
 void HomeScreen::update(Ui &ui, float dt) {
     MenuScreen::update(ui, dt);
     // The buttons over the featured artwork take its colour.
-    const auto fill = banner_->visible() ? glass::lighter_tone(art_->tone()) : theme::kSurfaceRaised;
+    const auto fill = phase_ == Phase::Ready ? glass::lighter_tone(art_->tone()) : theme::kSurfaceRaised;
     hero_play_->set_fill(fill);
     hero_info_->set_fill(fill);
     provider_button_->set_fill(fill);
+    if (hero_->visible()) {
+        hero_in_ = std::min(1.0f, hero_in_ + dt * 4);
+        hero_->set_opacity(hero_in_);
+    }
+    if (phase_ == Phase::Loading) {
+        waited_ += std::min(dt, 0.1f);
+        if (rows_.empty() && waited_ > kSlowSeconds && !state_->visible()) {
+            const std::string name = wanted_provider();
+            hero_skeleton_->set_shapes({});
+            // Nothing to choose from before the first plugin is in.
+            state_text(name.empty() ? "Your plugins are taking a while to load…" : name + " is taking a while to load…",
+                       s_.plugins->providers().empty() ? StateAction::None : StateAction::ChooseSource);
+        } else if (!rows_.empty() && waited_ > kHeroWaitSeconds && !hero_asked_.url.empty()) {
+            show_item_as_hero(hero_asked_);
+        }
+    }
     const runtime::Provider *p = provider_.empty() ? nullptr : s_.plugins->provider(provider_);
     const bool sequential = p && p->sequential_main_page;
     while (!pending_.empty() && pending_.front().not_before_ms <= ui.now_ms() && (!sequential || requests_.empty())) {
@@ -430,12 +557,27 @@ void HomeScreen::request_section(Ui &, int index) {
                 for (auto &it : l.items) row.items.push_back(std::move(it));
                 rebuild_row(row);
             }
+            if (items > 0 && rows_skeleton_->loading()) {
+                // There are rows: what is left to wait for is the featured title.
+                rows_skeleton_->set_loading(false);
+                rows_skeleton_->set_visible(false);
+                waited_ = 0;
+                if (state_->visible()) {  // "is taking a while"
+                    Ui *u = this->ui();
+                    if (u != nullptr && u->has_focus_within(state_)) u->focus(provider_button_);
+                    state_->set_visible(false);
+                    hero_skeleton_->set_shapes(hero_shapes());
+                }
+            }
+            if (!ok && items == 0 && !*empty && error != runtime::kCancelledByApp) failed_ = true;
             if (items > 0 && !hero_set_) pick_hero();
-            if (requests_.empty() && pending_.empty()) {
-                set_state_text(rows_.empty() ? provider_ + " returned nothing. Try again later or choose another source." : "",
-                               rows_.empty() ? StateAction::ChooseSource : StateAction::None);
-            } else if (!rows_.empty()) {
-                set_state_text("", StateAction::None);
+            if (requests_.empty() && pending_.empty() && rows_.empty()) {
+                Ui *u = this->ui();
+                const bool held = u != nullptr && u->has_focus_within(state_);
+                show_message(provider_ + (failed_ ? " could not be loaded. The site may be down or blocking the TV."
+                                                  : " returned nothing. Try again later or choose another source."),
+                             StateAction::Retry);
+                if (held) u->focus(state_button_);
             }
         }));
     if (*id != 0) requests_.push_back(*id);
@@ -450,11 +592,16 @@ void HomeScreen::pick_hero() {
             if (!it.url.empty() && seen.insert(it.url).second) all.push_back(it);
         }
     }
-    if (all.empty()) return;
+    if (all.empty()) {
+        // Nothing (more) that can be opened: no featured title to wait for.
+        if (phase_ == Phase::Loading && !rows_.empty() && !rows_.front()->items.empty()) show_item_as_hero(rows_.front()->items.front());
+        return;
+    }
     std::shuffle(all.begin(), all.end(), rng_);
     const runtime::SearchResult item = all.front();
     hero_seen_.push_back(item.url);
     hero_set_ = true;
+    hero_asked_ = item;
     const std::string provider = provider_;
     auto details = std::make_shared<runtime::Details>();
     s_.runtime->request({{"op", "details"}, {"provider", provider}, {"url", item.url}, {"limit", 1}},
@@ -466,6 +613,7 @@ void HomeScreen::pick_hero() {
                             if (!ok || details->name.empty()) {
                                 hero_set_ = false;
                                 if (hero_seen_.size() < 5) pick_hero();  // try another item, a few times
+                                else if (phase_ == Phase::Loading) show_item_as_hero(item);
                                 return;
                             }
                             hero_item_ = item;
@@ -473,14 +621,22 @@ void HomeScreen::pick_hero() {
                         }));
 }
 
-void HomeScreen::set_banner(bool shown) {
-    banner_->set_visible(shown);
-    // Without the banner the first row starts below the source button.
-    content_->set_padding({theme::kContentX - kRowLead, shown ? 22.0f : kTopClear, 0, 60});
+void HomeScreen::show_item_as_hero(const runtime::SearchResult &item) {
+    runtime::Details d;
+    d.name = item.name;
+    d.type = item.type;
+    d.year = item.year;
+    d.poster_url = item.poster_url;
+    hero_item_ = item;
+    hero_set_ = true;
+    show_hero(d);
 }
 
 void HomeScreen::show_hero(const runtime::Details &d) {
-    set_banner(true);
+    phase_ = Phase::Ready;
+    state_->set_visible(false);
+    hero_->set_visible(true);
+    hero_skeleton_->set_loading(false);
     hero_title_->set_text(d.name);
     std::string meta;
     auto add = [&meta](const std::string &s) {
