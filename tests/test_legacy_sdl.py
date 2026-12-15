@@ -69,6 +69,14 @@ add_subdirectory(repo/apps/csweb-tv)
             with self.assertRaises(ValueError):
                 PATCH.patch_text(bad)
 
+    def test_the_kits_own_guard_is_left_alone(self):
+        source = (ROOT / "tests/fixtures/sdl-exported-window.c").read_text()
+        kit = source.replace(PATCH.ANCHOR, PATCH.KIT_GUARD + PATCH.ANCHOR)
+        self.assertEqual(PATCH.patch_text(kit), kit)
+        # A tree that already has both loses ours.
+        both = source.replace(PATCH.ANCHOR, PATCH.KIT_GUARD + PATCH.GUARD + PATCH.ANCHOR)
+        self.assertEqual(PATCH.patch_text(both), kit)
+
     @unittest.skipUnless(shutil.which("cc"), "C compiler required")
     def test_missing_compositor_protocol_does_not_crash(self):
         fixture = (ROOT / "tests/fixtures/sdl-exported-window.c").read_text()

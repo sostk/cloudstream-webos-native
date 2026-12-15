@@ -12,9 +12,18 @@ GUARD = """    /* CSWeb legacy addition: older compositors may not advertise wl_
         return NULL;
     }
 """
+# The kit has the same check since a487bdc (sdl-webos-exported-no-foreign.patch). A second one behind it
+# would keep the kit's patch from recognising its own work, and the next build would fail.
+KIT_GUARD = """    if (data->webos_foreign == NULL || data->webos_foreign_table == NULL) {
+        SDL_SetError("Failed creating exported window: the compositor has no wl_webos_foreign");
+        return NULL;
+    }
+"""
 
 
 def patch_text(source):
+    if KIT_GUARD + ANCHOR in source.replace(GUARD, ""):
+        return source.replace(GUARD, "")
     if source.count(GUARD) == 1:
         if source.count(ANCHOR) != 1 or source.index(GUARD) > source.index(ANCHOR):
             raise ValueError("legacy SDL guard: unexpected existing patch")
