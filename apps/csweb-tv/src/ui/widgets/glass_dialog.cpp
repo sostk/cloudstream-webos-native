@@ -11,7 +11,8 @@ namespace csweb::ui {
 using namespace wnk::ui;
 
 namespace {
-constexpr float kCorner = 72;
+constexpr float kCorner = 56;
+constexpr float kMargin = 40;  // between the card and the screen's edges
 constexpr float kEdge = 8;     // around a list, so a focused row is not clipped
 constexpr float kSlide = 120;  // the panel comes in from this far to the right
 }  // namespace
@@ -21,7 +22,7 @@ constexpr float kSlide = 120;  // the panel comes in from this far to the right
 GlassDialog::GlassDialog(std::string title, std::string message) : Dialog(std::move(title), std::move(message)) {
     View &panel = *children().front();
     panel.set_width(Dim::fixed(kPanelWidth));
-    panel.set_padding({kPadding - kEdge, 60, kPadding - kEdge, 56});
+    panel.set_padding({kPadding - kEdge, 48, kPadding - kEdge, 44});
     static_cast<Box &>(panel).set_gap(22);
     bool titled = false;
     for (const auto &c : panel.children()) {
@@ -58,14 +59,31 @@ Button &GlassDialog::add_button(std::string text, ClickHandler on_click) {
     }, 80);
 }
 
+// The card's height when every scrolling part of the body shows all it holds.
+float GlassDialog::natural_height(Ui &ui, wnk::Size room) {
+    View &panel = *children().front();
+    const float inner_h = room.h - panel.padding().vertical(), inner_w = room.w - panel.padding().horizontal();
+    float h = panel.measure(ui, room).h;  // a part that fills counts as inner_h in it
+    for (const auto &v : body().children()) {
+        if (!v->visible() || v->height().kind != Dim::Fill) continue;
+        if (dynamic_cast<ScrollView *>(v.get()) == nullptr || v->children().empty()) return room.h;
+        const float w = inner_w - body().padding().horizontal() - v->padding().horizontal();
+        h += v->children().front()->measure(ui, {w, 100000}).h + v->padding().vertical() - inner_h;
+    }
+    return std::min(h, room.h);
+}
+
 void GlassDialog::layout_content(Ui &ui, const wnk::Rect &c) {
     View &panel = *children().front();
-    // With something to choose from, the buttons stay at the bottom; a question keeps them under it.
-    bool long_body = false;
-    for (const auto &v : body().children()) long_body = long_body || (v->visible() && v->height().kind == Dim::Fill);
-    body().set_height(long_body ? Dim::fill() : Dim::automatic());
-    const float w = std::min(panel.width().value, c.w);
-    panel.layout(ui, {c.x + c.w - w, c.y, w, c.h});
+    bool fills = false;
+    for (const auto &v : body().children()) fills = fills || (v->visible() && v->height().kind == Dim::Fill);
+    const wnk::Size room{std::min(panel.width().value, c.w - kMargin * 2), c.h - kMargin * 2};
+    const Dim body_height = fills ? Dim::fill() : Dim::automatic();
+    if (body().height().kind != Dim::Auto) body().set_height(Dim::automatic());
+    const float h = natural_height(ui, room);
+    if (body().height().kind != body_height.kind) body().set_height(body_height);
+    // From the top, so a list that changes while it is open does not move its title.
+    panel.layout(ui, {c.x + c.w - room.w - kMargin, c.y + kMargin, room.w, h});
 }
 
 void GlassDialog::update(Ui &ui, float dt) {
@@ -79,9 +97,13 @@ void GlassDialog::draw(Ui &ui) {
     const float t = panel.opacity();
     const Theme &th = ui.theme();
     ui.renderer().fill_rect(frame(), ui.fade(th.scrim.with_alpha(th.scrim.a * t)));
-    // Reaches past the right edge, so only its left corners are round.
     const wnk::Rect f = panel.frame();
-    ui.renderer().fill_rect({f.x + panel.translation().x, f.y, f.w + kCorner + kSlide, f.h}, ui.fade(theme::kPanel.with_alpha(t)), kCorner);
+    ui.renderer().fill_rect({f.x + panel.translation().x, f.y, f.w, f.h}, ui.fade(theme::kPanel.with_alpha(t)), kCorner);
+}
+
+void style_field(View &field) {
+    field.set_background(wnk::render::kTransparent, 30);
+    field.set_padding(Insets::xy(34, 22));
 }
 
 void style_form_rows(View &list) {

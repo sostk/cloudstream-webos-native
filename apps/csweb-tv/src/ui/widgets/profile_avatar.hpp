@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // A profile in the "Who's watching?" row (docs/design/redesign): a rounded square in the profile's
-// colour with its initials, its name under it. Focused, the whole of it sits on a white block. A small
+// colour with its initials, its name under it. Focused, the square grows a little inside an even white ring. A small
 // icon by the name marks a locked profile (lock) or the manage mode (pencil); the "add" tile is grey
 // with a plus.
 #pragma once
@@ -18,7 +18,7 @@ namespace csweb::ui {
 class ProfileAvatar : public wnk::ui::View {
  public:
     static constexpr float kSize = 270;
-    static constexpr float kPad = 16;  // the white block around the square
+    static constexpr float kPad = 16;  // room for the ring around the square
     // The square's size for `count` of them with `gap` between, within `room`.
     static float fitting(size_t count, float gap, float room);
     enum class Badge { None, Lock, Edit };
@@ -44,7 +44,7 @@ class ProfileAvatar : public wnk::ui::View {
     Badge badge_ = Badge::None;
     bool current_ = false;
     wnk::ui::Smoothed grow_;
-    IconView *badge_light_ = nullptr, *badge_dark_ = nullptr;
+    IconView *badge_icon_ = nullptr;
     float name_size() const;
 };
 

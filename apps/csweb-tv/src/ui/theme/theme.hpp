@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The app's design tokens, from the approved mockups (docs/design/redesign/): neutral dark surfaces,
-// colour from the artwork, a warm accent for progress and choices, solid white for focus. 26 is the
-// smallest text. Every colour and size a screen uses comes from here.
+// colour from the artwork, a warm accent for progress and choices, solid white for focus. Text
+// to read is never under 30; only tags are smaller. Every colour and size a screen uses comes from here.
 #pragma once
 
 #include "wnk/render/color.hpp"
@@ -37,8 +37,8 @@ inline constexpr Color kStar = Color::hex(0xFFC83DFF);
 inline constexpr Color kPlaceholder = Color::hex(0x31343CFF);
 
 // Type scale (logical px at 1920x1080)
-inline constexpr float kHero = 104, kDisplay = 76, kTitle = 52, kHeadline = 42, kBody = 32, kLabel = 30,
-                       kCaption = 28, kMicro = 26;
+inline constexpr float kHero = 104, kDisplay = 76, kTitle = 52, kHeadline = 42, kBody = 35, kLabel = 33,
+                       kCaption = 31, kMicro = 30;
 
 // Layout
 inline constexpr float kSafeX = 96;        // horizontal safe margin (overscan)

@@ -37,7 +37,9 @@ The app's CMake registers an extra SDL ExternalProject step in every `WNK_WEBOS`
 legacy-only until 2026-12-08, and is now in all TV builds because the combined slim package runs on
 both kinds of TV; on newer firmware the guard is never taken. After the kit's existing SDL patch and
 before SDL configure, `tools/patch-legacy-sdl.py` checks for the pinned source anchor and adds a
-missing-protocol/table guard. It changes SDL's generated source checkout; no kit source, kit pin,
+missing-protocol/table guard. Since kit a487bdc the kit's own
+patch has the same check, and the script then leaves the source alone.
+It changes SDL's generated source checkout; no kit source, kit pin,
 ART package or runtime inputs change.
 The hook is deferred to the kit's root CMake directory, where SDL's ExternalProject
 stamp commands are defined. Registering it directly from the app subdirectory

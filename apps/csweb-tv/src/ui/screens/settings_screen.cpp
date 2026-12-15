@@ -511,6 +511,7 @@ void SettingsScreen::open_personal_proxy(Ui &ui, const std::string &provider, co
                                            "1.2.3.4:8080 (HTTP). Login only if it needs one.");
     Dialog *dlg = d.get();
     auto &addr = d->body().add<TextField>("socks5://host:port or host:port");
+    style_field(addr);
     addr.set_width(Dim::fixed(GlassDialog::kContentWidth));
     addr.name = "proxy.mine.address";
     if (cur.type == settings::ProxyRule::Type::Personal) {
@@ -520,9 +521,11 @@ void SettingsScreen::open_personal_proxy(Ui &ui, const std::string &provider, co
         addr.set_text(scheme + net::proxy_label(cur.url));
     }
     auto &user = d->body().add<TextField>("Username (optional)");
+    style_field(user);
     user.set_width(Dim::fixed(GlassDialog::kContentWidth));
     user.name = "proxy.mine.user";
     auto &pass = d->body().add<TextField>("Password (optional)");
+    style_field(pass);
     pass.set_width(Dim::fixed(GlassDialog::kContentWidth));
     pass.set_password(true);
     pass.name = "proxy.mine.password";

@@ -4,7 +4,6 @@
 #include "ui/widgets/glass_dialog.hpp"
 #include "ui/widgets/sheet_row.hpp"
 
-#include "wnk/ui/forms.hpp"
 #include "wnk/ui/navigation.hpp"
 
 #include <memory>
@@ -20,15 +19,18 @@ void show_multi_select(Ui &ui, const std::string &title, const std::vector<std::
     auto &list = d->add_list();
     View *first = nullptr;
     for (size_t i = 0; i < options.size(); i++) {
-        auto &t = list.add<Toggle>(options[i], checked.count(i) != 0, [state, i](Ui &, bool on) {
+        auto self = std::make_shared<SheetRow *>(nullptr);
+        auto &t = list.add<SheetRow>(options[i], "", [state, i, self](Ui &) {
+            const bool on = !(*self)->checked();
+            (*self)->set_box(on);
             if (on) state->insert(i);
             else state->erase(i);
         });
-        t.set_style(Toggle::Style::Check);
+        *self = &t;
+        t.set_box(checked.count(i) != 0);
         t.name = "multi." + std::to_string(i);
         if (first == nullptr) first = &t;
     }
-    style_form_rows(list);
     // Dialog buttons dismiss the dialog before their handler runs.
     d->add_button("Apply", [state, on_apply](Ui &u) {
         if (on_apply) on_apply(u, *state);

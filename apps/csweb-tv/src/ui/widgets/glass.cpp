@@ -78,10 +78,22 @@ wnk::render::Color artwork_tone(const std::vector<uint8_t> &rgba) {
     c.r = static_cast<float>(best->r / best->w), c.g = static_cast<float>(best->g / best->w), c.b = static_cast<float>(best->b / best->w);
     const float hi = std::max({c.r, c.g, c.b}), lo = std::min({c.r, c.g, c.b});
     if (hi - lo < 0.03f) return theme::kBackground;
+    // Darkened yellow is olive, and darkened pale colours are mud: yellows lean to amber, and every
+    // colour keeps some strength.
+    const float d = hi - lo;
+    float hue = hi == c.r ? (c.g - c.b) / d : hi == c.g ? 2 + (c.b - c.r) / d : 4 + (c.r - c.g) / d;  // 0..6
+    if (hue < 0) hue += 6;
+    if (hue > 0.45f && hue < 1.35f) hue = 0.45f + (hue - 0.45f) * (hue < 1.1f ? 0.15f : 0.15f + (hue - 1.1f) * 3.4f);
+    const float sat = std::clamp(d / hi * 1.15f, 0.5f, 0.88f);
+    auto channel = [&](float n) {
+        const float k = std::fmod(n + hue, 6.0f);
+        return hi * (1 - sat * std::clamp(std::min(k, 4 - k), 0.0f, 1.0f));
+    };
+    c.r = channel(5), c.g = channel(3), c.b = channel(1);
     // Scaled down until white text reads on it; very dark artwork is lifted to a visible colour.
     const float lift = hi < 0.22f ? 0.22f / hi : 1.0f;
     c.r *= lift, c.g *= lift, c.b *= lift;
-    for (int i = 0; i < 40 && white_contrast(c) < 8.5f; i++) c.r *= 0.93f, c.g *= 0.93f, c.b *= 0.93f;
+    for (int i = 0; i < 40 && white_contrast(c) < 7.5f; i++) c.r *= 0.93f, c.g *= 0.93f, c.b *= 0.93f;
     return c;
 }
 

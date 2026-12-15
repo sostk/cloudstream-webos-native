@@ -5,6 +5,7 @@
 #include "ui/theme/theme.hpp"
 #include "ui/widgets/glass_dialog.hpp"
 #include "ui/widgets/pill_button.hpp"
+#include "ui/widgets/sheet_row.hpp"
 
 #include "wnk/log.hpp"
 #include "wnk/ui/forms.hpp"
@@ -206,6 +207,7 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog) {
     } else if (type == "text-field") {
         auto &f = parent.add<TextField>(text_of(v, "hint"));
         const bool password = v.value("input", "") == "password";
+        style_field(f);
         f.set_password(password);
         f.set_width(Dim::fixed(GlassDialog::kContentWidth));
         if (!password) f.set_text(text_of(v, "value"));
@@ -217,9 +219,18 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog) {
         TextField *fp = &f;
         fields_.push_back({key, [fp] { return json(fp->text()); },
                            password ? std::function<bool()>([touched] { return *touched; }) : std::function<bool()>()});
-    } else if (type == "checkbox" || type == "switch" || type == "toggle") {
+    } else if (type == "checkbox") {
+        auto self = std::make_shared<SheetRow *>(nullptr);
+        auto &t = parent.add<SheetRow>(text_of(v, "text"), "", [self](Ui &) { (*self)->set_box(!(*self)->checked()); });
+        *self = &t;
+        t.set_box(bool_of(v, "checked", false));
+        t.set_width(Dim::fixed(GlassDialog::kContentWidth));
+        t.set_enabled(enabled);
+        t.name = view_name(key);
+        SheetRow *tp = &t;
+        fields_.push_back({key, [tp] { return json(tp->checked()); }, {}});
+    } else if ( type == "switch" || type == "toggle") {
         auto &t = parent.add<Toggle>(text_of(v, "text"), bool_of(v, "checked", false));
-        t.set_style(type == "checkbox" ? Toggle::Style::Check : Toggle::Style::Switch);
         t.set_width(Dim::fixed(GlassDialog::kContentWidth));
         t.set_enabled(enabled);
         t.name = view_name(key);

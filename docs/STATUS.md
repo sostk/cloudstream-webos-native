@@ -22,9 +22,14 @@ panels instead of centred dialogs, floating player controls and an up-next card,
 start, setup and profile screens. The flows are unchanged.
 - Arrows: only Left opens the side menu; Up and Down stay in their column in Settings; Home's source button
   is reached with Up from the hero's buttons.
-- Kit a487bdc. Host: ctest 144/144, `python3 -m unittest discover -s tests` 31 run, 1 skipped.
+- Kit a487bdc. Host: ctest 144/144, `python3 -m unittest discover -s tests` 32 run, 1 skipped.
   `webos-release` csweb-tv-ipk builds, check-package passed (99.1 MB).
 - Screens: evidence/app-host/20261216-redesign/ (host build, test plugin).
+- After the first review: poster-only heroes are filled with the blurred poster, the fade is dithered (no
+  bands), yellow artwork darkens to amber, smaller text is larger, side panels are cards as tall as their
+  content, tick boxes read on white, the profile's focus is an even ring.
+- The kit's SDL now carries our exported-window guard; tools/patch-legacy-sdl.py leaves it alone (both
+  together broke every second TV build). Python tests: 32 run, 1 skipped.
 - Not yet run on a TV: smoothness of the hero's fade and of the side panels is unmeasured there.
 
 ## Completed work

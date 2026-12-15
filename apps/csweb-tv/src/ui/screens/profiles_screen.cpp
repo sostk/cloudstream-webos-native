@@ -25,6 +25,7 @@ void prompt_pin(Ui &ui, const std::string &title, const std::string &message,
     auto d = std::make_unique<GlassDialog>(title, message);
     Dialog *dlg = d.get();
     auto &field = d->body().add<TextField>("4 digits");
+    style_field(field);
     field.set_password(true).set_max_length(4);
     field.set_width(Dim::fixed(GlassDialog::kContentWidth));
     field.name = "profiles.pin";
@@ -45,6 +46,7 @@ void ask_profile_name(Ui &ui, const std::string &title, const std::string &curre
     auto d = std::make_unique<GlassDialog>(title);
     Dialog *dlg = d.get();
     auto &field = d->body().add<TextField>("Name");
+    style_field(field);
     field.set_max_length(40);
     field.set_text(current);
     field.set_width(Dim::fixed(GlassDialog::kContentWidth));

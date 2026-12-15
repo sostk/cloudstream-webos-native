@@ -30,7 +30,7 @@ class PosterCard : public wnk::ui::View {
 
     // The cell a picture of this size needs; `bar`: the row's cards may show progress.
     static constexpr wnk::Size cell(float image_w, float image_h, bool bar = false) {
-        return {image_w + kPad * 2, image_h + kPad + (bar ? 20.0f : 0.0f) + 102};
+        return {image_w + kPad * 2, image_h + kPad + (bar ? 20.0f : 0.0f) + 110};
     }
     static constexpr float row_height(wnk::Size cell) { return cell.h + kEdge * 2; }
 

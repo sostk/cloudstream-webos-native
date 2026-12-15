@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The app's dialogs: the kit's modal Dialog (title, message, body, buttons, focus trapped, Back
-// dismisses) as a panel down the right side of the screen (docs/design/redesign), sliding in over a
-// darkened screen. Its buttons are the app's own (PillButton). A body with more than fits should hold
+// dismisses) as a card at the right of the screen, sliding in over a darkened screen. It is as tall as
+// what it holds, up to the screen's height. Its buttons are the app's own (PillButton). A body with more than fits should hold
 // a ScrollView of Dim::fill() height.
 #pragma once
 
@@ -30,7 +30,13 @@ class GlassDialog : public wnk::ui::Dialog {
     void layout_content(wnk::ui::Ui &ui, const wnk::Rect &content) override;
     void update(wnk::ui::Ui &ui, float dt) override;
     void draw(wnk::ui::Ui &ui) override;
+
+ private:
+    float natural_height(wnk::ui::Ui &ui, wnk::Size room);
 };
+
+// A text field with the corners and height of the buttons beside it.
+void style_field(wnk::ui::View &field);
 
 // The kit's form rows (Toggle, Choice, ValueRow, Slider) with the app's roomier, rounder shape: every
 // focusable row directly in `list`.

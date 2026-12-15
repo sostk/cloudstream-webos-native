@@ -150,3 +150,11 @@ TEST("artwork_tone: the artwork's strongest hue, dark enough for white text") {
     CHECK_EQ(glass::artwork_tone(grey).r, csweb::ui::theme::kBackground.r);
     CHECK_EQ(glass::artwork_tone({}).b, csweb::ui::theme::kBackground.b);
 }
+
+TEST("artwork_tone: yellow artwork darkens to amber, not to olive") {
+    std::vector<uint8_t> px;
+    for (int i = 0; i < 16; i++) px.insert(px.end(), {240, 200, 60, 255});
+    const auto tone = glass::artwork_tone(px);
+    CHECK(tone.g < tone.r * 0.65f);  // olive has nearly as much green as red
+    CHECK(tone.g > tone.b);
+}

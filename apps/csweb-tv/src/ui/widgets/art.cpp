@@ -83,18 +83,29 @@ wnk::render::TextureId corner_texture(wnk::render::Renderer &r) {
     return s.texture;
 }
 
+// How much of the colour draw_fade shows at t 0..1 of its width.
+float fade_at(float t) { return 1 - t * t * t * (t * (t * 6 - 15) + 10); }
+
 wnk::render::TextureId fade_texture(wnk::render::Renderer &r) {
     static Shared s;
     if (s.renderer == &r) return s.texture;
-    constexpr int n = 256;
-    std::vector<uint8_t> px(n * 2 * 4, 255);
-    for (int y = 0; y < 2; y++) {
+    // With a little noise: in steps of one alpha level a fade this wide shows as vertical bands.
+    constexpr int n = 1024, rows = 256;
+    std::vector<uint8_t> px(static_cast<size_t>(n) * rows * 4, 255);
+    uint32_t seed = 0x2545F491u;
+    auto noise = [&seed] {
+        seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5;
+        return static_cast<float>(seed >> 16) / 65535.0f - 0.5f;
+    };
+    for (int y = 0; y < rows; y++) {
         for (int x = 0; x < n; x++) {
             const float t = x / float(n - 1);
-            px[static_cast<size_t>(y * n + x) * 4 + 3] = static_cast<uint8_t>((1 - t * t * (3 - 2 * t)) * 255 + 0.5f);
+            const float a = fade_at(t) * 255;  // no visible start or end
+            const float grain = a > 0.5f && a < 254.5f ? (noise() + noise()) * 2.5f : 0;
+            px[static_cast<size_t>(y * n + x) * 4 + 3] = static_cast<uint8_t>(std::clamp(a + grain + 0.5f, 0.0f, 255.0f));
         }
     }
-    s = {&r, r.create_texture(n, 2, px.data())};
+    s = {&r, r.create_texture(n, rows, px.data())};
     return s.texture;
 }
 }  // namespace
@@ -104,15 +115,18 @@ wnk::render::Color mix(wnk::render::Color a, wnk::render::Color b, float t) {
 }
 
 void round_corners(Ui &ui, const wnk::Rect &r, float radius, wnk::render::Color ground) {
+    round_corners(ui, r, radius, {ground, ground, ground, ground});
+}
+
+void round_corners(Ui &ui, const wnk::Rect &r, float radius, const wnk::render::Color (&g)[4]) {
     auto &rr = ui.renderer();
     const auto tex = corner_texture(rr);
-    const auto c = ui.fade(ground);
     // Half a pixel outside, so no line of the picture is left at its edge.
     const float x0 = r.x - 0.5f, y0 = r.y - 0.5f, x1 = r.x + r.w + 0.5f - radius, y1 = r.y + r.h + 0.5f - radius;
-    rr.draw_image(tex, {x0, y0, radius, radius}, c, {0, 0, 1, 1});
-    rr.draw_image(tex, {x1, y0, radius, radius}, c, {1, 0, -1, 1});
-    rr.draw_image(tex, {x0, y1, radius, radius}, c, {0, 1, 1, -1});
-    rr.draw_image(tex, {x1, y1, radius, radius}, c, {1, 1, -1, -1});
+    rr.draw_image(tex, {x0, y0, radius, radius}, ui.fade(g[0]), {0, 0, 1, 1});
+    rr.draw_image(tex, {x1, y0, radius, radius}, ui.fade(g[1]), {1, 0, -1, 1});
+    rr.draw_image(tex, {x0, y1, radius, radius}, ui.fade(g[2]), {0, 1, 1, -1});
+    rr.draw_image(tex, {x1, y1, radius, radius}, ui.fade(g[3]), {1, 1, -1, -1});
 }
 
 void draw_fade(Ui &ui, const wnk::Rect &r, wnk::render::Color c) {
@@ -123,13 +137,23 @@ void draw_fade(Ui &ui, const wnk::Rect &r, wnk::render::Color c) {
 
 namespace {
 constexpr float kPictureFrom = 0.28f;  // wide artwork starts here (fraction of the width)
-constexpr float kFadeTo = 0.70f;       // and is clear of the ground's colour from here
+constexpr float kWashVeil = 0.35f;     // the ground's colour over a blurred poster, so the sharp one stands out
+constexpr float kFadeTo = 0.74f;       // and is clear of the ground's colour from here
 }  // namespace
 
 HeroArt::HeroArt() : shown_(theme::kBackground) {
     image_ = &add<ImageView>();
     image_->set_fit(ImageFit::Cover);
     image_->set_visible(false);
+}
+
+HeroArt::~HeroArt() { drop_wash(); }
+
+void HeroArt::drop_wash() {
+    if (renderer_ != nullptr && wash_ != wnk::render::kNoTexture) renderer_->destroy_texture(wash_);
+    wash_ = wnk::render::kNoTexture;
+    wash_id_ = 0;
+    wash_in_ = 0;
 }
 
 void HeroArt::set_art(const std::string &background_url, const std::string &poster_url) {
@@ -155,19 +179,73 @@ void HeroArt::update(Ui &ui, float dt) {
     View::update(ui, dt);
     const auto want = blur_.image() ? blur_.image()->tone : theme::kBackground;
     const float t = std::min(1.0f, dt * 5);
+    wash_in_ = wash_ == wnk::render::kNoTexture ? 0 : std::min(1.0f, wash_in_ + dt * 4);
     shown_ = std::fabs(want.r - shown_.r) + std::fabs(want.g - shown_.g) + std::fabs(want.b - shown_.b) < 0.004f
                  ? want : mix(shown_, want, t);
 }
 
-void HeroArt::draw(Ui &ui) { ui.renderer().fill_rect(frame(), ui.fade(shown_)); }
+// The part wide artwork takes.
+wnk::Rect HeroArt::wash_area() const {
+    const wnk::Rect f = frame();
+    const float x = std::floor(f.w * kPictureFrom);
+    return {f.x + x, f.y, f.w - x, f.h};
+}
+
+// Cropped to the area, a little above the middle (faces, titles).
+wnk::Rect HeroArt::wash_uv(const wnk::Rect &area) const {
+    const float v = std::min(1.0f, (area.h / area.w) * static_cast<float>(soft_.width) / static_cast<float>(soft_.height));
+    return {0, (1 - v) * 0.4f, 1, v};
+}
+
+wnk::render::Color HeroArt::wash_colour(float x, float y) const {
+    if (wash_ == wnk::render::kNoTexture || soft_.rgba.empty()) return shown_;
+    const wnk::Rect area = wash_area(), uv = wash_uv(area);
+    const int px = std::clamp(static_cast<int>((x - area.x) / area.w * soft_.width), 0, soft_.width - 1);
+    const int py = std::clamp(static_cast<int>((uv.y + (y - area.y) / area.h * uv.h) * soft_.height), 0, soft_.height - 1);
+    const uint8_t *p = &soft_.rgba[static_cast<size_t>(py * soft_.width + px) * 4];
+    const wnk::render::Color c{p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f, 1};
+    const float fade = fade_at(std::clamp((x - area.x) / (frame().w * (kFadeTo - kPictureFrom)), 0.0f, 1.0f));
+    return mix(shown_, c, wash_in_ * (1 - kWashVeil) * (1 - fade));
+}
+
+void HeroArt::draw(Ui &ui) {
+    auto &r = ui.renderer();
+    const wnk::Rect f = frame();
+    r.fill_rect(f, ui.fade(shown_));
+    const auto &b = blur_.image();
+    if (!poster_ || !image_->visible() || !b || b->width <= 0 || b->height <= 0 || f.w <= 0) {
+        if (wash_ != wnk::render::kNoTexture) drop_wash();
+        return;
+    }
+    if (wash_id_ != b->id || renderer_ != &r) {
+        drop_wash();
+        renderer_ = &r;
+        // Softer than the glass panels' copy: colours and light, not a second picture.
+        wnk::image::ImageRGBA src;
+        src.width = b->width, src.height = b->height, src.pixels = b->rgba;
+        soft_ = glass::blur(src, 64, 5);
+        if (soft_.rgba.empty()) return;
+        wash_ = r.create_texture(soft_.width, soft_.height, soft_.rgba.data());
+        wash_id_ = b->id;
+    }
+    if (wash_ == wnk::render::kNoTexture) return;
+    const wnk::Rect area = wash_area();
+    r.draw_image(wash_, area, ui.fade(wnk::render::kWhite.with_alpha(wash_in_)), wash_uv(area));
+    r.fill_rect(area, ui.fade(shown_.with_alpha(kWashVeil)));
+    draw_fade(ui, {area.x, f.y, std::floor(f.w * kFadeTo) - (area.x - f.x), f.h}, shown_);
+}
 
 void HeroArt::draw_over(Ui &ui) {
     if (!image_->visible()) return;
     const wnk::Rect f = frame();
     if (image_->state() != ImageView::State::Ready) {
-        ui.renderer().fill_rect(f, ui.fade(shown_));  // no grey placeholder over the ground
+        ui.renderer().fill_rect(poster_ ? image_->frame() : f, ui.fade(shown_));  // no grey placeholder over the ground
     } else if (poster_) {
-        round_corners(ui, image_->frame(), theme::kRadius, shown_);
+        // The wash is so soft that one colour per corner passes for it.
+        const wnk::Rect p = image_->frame();
+        const float q = theme::kRadius * 0.15f, x1 = p.x + p.w - q, y1 = p.y + p.h - q;
+        round_corners(ui, p, theme::kRadius,
+                      {wash_colour(p.x + q, p.y + q), wash_colour(x1, p.y + q), wash_colour(p.x + q, y1), wash_colour(x1, y1)});
     } else {
         const float x = std::floor(f.w * kPictureFrom);
         draw_fade(ui, {f.x + x, f.y, std::floor(f.w * kFadeTo) - x, f.h}, shown_);

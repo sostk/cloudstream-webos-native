@@ -20,6 +20,7 @@ class SheetRow : public wnk::ui::Button {
  public:
     SheetRow(std::string title, std::string detail, wnk::ui::ClickHandler on_click);
     SheetRow &set_checked(bool on);          // the choice in use
+    SheetRow &set_box(bool on);              // one of several to tick: a box at the right, on or off
     bool checked() const { return checked_; }
     SheetRow &set_icon(const std::string &name);  // at the right, where the tick goes
     SheetRow &add_tag(std::string text, wnk::render::Color colour = theme::kAccent);
@@ -37,7 +38,7 @@ class SheetRow : public wnk::ui::Button {
     std::string detail_;
     std::vector<Tag> tags_;
     IconView *light_ = nullptr, *dark_ = nullptr;
-    bool checked_ = false;
+    bool checked_ = false, box_ = false;
     float progress_ = 0;
     wnk::ui::Smoothed grow_;
 };

@@ -4,6 +4,7 @@
 #include "core/guard.hpp"
 #include "settings/preferences.hpp"
 #include "ui/theme/theme.hpp"
+#include "ui/widgets/glass_dialog.hpp"
 #include "ui/widgets/pill_button.hpp"
 #include "ui/widgets/poster_card.hpp"
 #include "ui/widgets/side_menu.hpp"
@@ -41,10 +42,10 @@ SearchScreen::SearchScreen(app::Services &s) : MenuScreen("Search"), s_(s) {
     // The search bar across the screen (issue #26: it felt small in a side column).
     auto &bar = content.add<wnk::ui::Row>(18);
     field_ = &bar.add<TextField>("Search movies, shows, anime…");
+    style_field(*field_);
     field_->name = "search.field";
     field_->set_max_length(120);
     field_->set_width(Dim::fixed(1180));
-    field_->set_padding({34, 24, 34, 24});
     field_->set_on_change([this](Ui &ui, const std::string &text) { text_changed(ui, text); });
     field_->set_on_submit([this](Ui &ui, const std::string &q) { search(ui, q); });
     // Issue #22: closing LG's keyboard with Back keeps the text without searching, so the search

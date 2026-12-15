@@ -133,6 +133,7 @@ void ExtensionsScreen::open_add(Ui &ui) {
     auto d = std::make_unique<GlassDialog>("Add repository", "A repository URL, a cloudstreamrepo:// link or a shortcode.");
     Dialog *dlg = d.get();
     auto &field = d->body().add<TextField>("https://… or shortcode");
+    style_field(field);
     field.set_width(Dim::fixed(GlassDialog::kContentWidth));
     field.name = "extensions.add.url";
     TextField *f = &field;

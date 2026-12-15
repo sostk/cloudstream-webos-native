@@ -34,10 +34,11 @@ class Backdrop : public wnk::ui::View {
 
 // The top of Home and the details pages: wide artwork at the right, from edge to edge, fading at the
 // left into a ground of the artwork's own colour (glass::artwork_tone) where the title sits. A title
-// with only a poster gets the same ground with the poster standing at the right.
+// with only a poster has the poster itself, blurred and edge to edge, behind the sharp one.
 class HeroArt : public wnk::ui::View {
  public:
     HeroArt();
+    ~HeroArt() override;
     void set_art(const std::string &background_url, const std::string &poster_url);
     wnk::render::Color tone() const { return shown_; }
 
@@ -51,12 +52,25 @@ class HeroArt : public wnk::ui::View {
     wnk::ui::ImageView *image_;
     glass::BlurSource blur_;
     bool poster_ = false;
+    wnk::render::Renderer *renderer_ = nullptr;  // of wash_
+    wnk::render::TextureId wash_ = wnk::render::kNoTexture;  // the blurred poster
+    uint64_t wash_id_ = 0;
+    glass::Blurred soft_;  // what wash_ shows
+    float wash_in_ = 0;  // 0..1, fades in
+    void drop_wash();
+    // Where the wash goes, the part of its texture shown there, and its colour at a point once the
+    // ground's colour is over it.
+    wnk::Rect wash_area() const;
+    wnk::Rect wash_uv(const wnk::Rect &area) const;
+    wnk::render::Color wash_colour(float x, float y) const;
     wnk::render::Color shown_;  // moves towards the new artwork's colour
 };
 
 // Rounds the corners of a picture just drawn in `r`: the renderer has no rounded clip, so the corners
 // are painted over in the `ground` colour around it (which must be solid).
 void round_corners(wnk::ui::Ui &ui, const wnk::Rect &r, float radius, wnk::render::Color ground);
+// The same with a colour for each corner: top left, top right, bottom left, bottom right.
+void round_corners(wnk::ui::Ui &ui, const wnk::Rect &r, float radius, const wnk::render::Color (&grounds)[4]);
 
 // `c` from solid at the left of `r` to clear at its right, smoothly (one stretched texture).
 void draw_fade(wnk::ui::Ui &ui, const wnk::Rect &r, wnk::render::Color c);

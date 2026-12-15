@@ -12,8 +12,8 @@ namespace csweb::ui {
 using namespace wnk::ui;
 
 namespace {
-constexpr float kPadX = 32, kRadius = 30, kIcon = 40, kGrow = 5;
-constexpr float kTitle = 32, kDetail = 27, kTag = 26;
+constexpr float kPadX = 32, kRadius = 30, kIcon = 40, kGrow = 5, kBox = 44;
+constexpr float kTitle = 34, kDetail = 30, kTag = 28;
 
 // `text` in one line of at most `room`, ending in an ellipsis when longer.
 std::string one_line(wnk::render::Renderer &r, const wnk::render::TextStyle &s, const std::string &text, float room) {
@@ -34,6 +34,13 @@ SheetRow::SheetRow(std::string title, std::string detail, ClickHandler on_click)
 SheetRow &SheetRow::set_checked(bool on) {
     checked_ = on;
     return set_icon(on ? "check" : "");
+}
+
+SheetRow &SheetRow::set_box(bool on) {
+    box_ = true;
+    checked_ = on;
+    if (light_ == nullptr) set_icon("check");
+    return *this;
 }
 
 SheetRow &SheetRow::set_icon(const std::string &name) {
@@ -62,14 +69,16 @@ SheetRow &SheetRow::set_progress(float p) {
 
 std::string SheetRow::accessible_text() const {
     if (!accessible_label.empty()) return accessible_label;
-    return detail_.empty() ? text() : text() + ", " + detail_;
+    const std::string t = detail_.empty() ? text() : text() + ", " + detail_;
+    return box_ ? t + (checked_ ? ", on" : ", off") : t;
 }
 
-wnk::Size SheetRow::measure_content(Ui &, wnk::Size available) { return {available.w, detail_.empty() ? 88.0f : 108.0f}; }
+wnk::Size SheetRow::measure_content(Ui &, wnk::Size available) { return {available.w, detail_.empty() ? 92.0f : 116.0f}; }
 
 void SheetRow::layout_content(Ui &ui, const wnk::Rect &c) {
     if (light_ == nullptr) return;
-    const wnk::Rect at{c.x + c.w - kPadX - kIcon, c.y + (c.h - kIcon) * 0.5f, kIcon, kIcon};
+    const float icon = box_ ? kIcon - 10 : kIcon;
+    const wnk::Rect at{c.x + c.w - kPadX - (kIcon + icon) * 0.5f, c.y + (c.h - icon) * 0.5f, icon, icon};
     light_->layout(ui, at);
     dark_->layout(ui, at);
 }
@@ -79,10 +88,11 @@ void SheetRow::update(Ui &ui, float dt) {
     const bool focused = ui.is_focused(this);
     grow_.target = focused ? kGrow : 0;
     grow_.step(dt);
-    if (light_ != nullptr && dark_->visible() != focused) {
-        dark_->set_visible(focused);
-        light_->set_visible(!focused);
-    }
+    if (light_ == nullptr) return;
+    // In a box the tick is on the box's colour: dark on yellow, white on the dark box of a focused row.
+    const bool dark = box_ ? checked_ && !focused : focused, light = box_ ? checked_ && focused : !focused;
+    if (dark_->visible() != dark) dark_->set_visible(dark);
+    if (light_->visible() != light) light_->set_visible(light);
 }
 
 void SheetRow::draw(Ui &ui) {
@@ -92,10 +102,15 @@ void SheetRow::draw(Ui &ui) {
     const float g = grow_.value;
     r.fill_rect({f.x - g, f.y - g * 0.6f, f.w + g * 2, f.h + g * 1.2f}, ui.fade(focused ? theme::kFocusFill : theme::kSurface), kRadius);
 
+    if (box_) {
+        const wnk::Rect b{f.x + f.w - kPadX - kBox + 2, f.y + (f.h - kBox) * 0.5f, kBox, kBox};
+        if (checked_) r.fill_rect(b, ui.fade(focused ? theme::kOnFocus : theme::kAccent), 12);
+        else r.stroke_rect(b, ui.fade(focused ? theme::kOnFocusMuted : theme::kTrack), 4, 12);
+    }
     float right = f.x + f.w - kPadX - (light_ != nullptr ? kIcon + 18 : 0);
     const wnk::render::TextStyle tag{ui.theme().bold, kTag, ui.fade(theme::kOnFocus)};
     for (auto it = tags_.rbegin(); it != tags_.rend(); ++it) {
-        const float w = r.measure_text(tag, it->text) + 28, h = 46;
+        const float w = r.measure_text(tag, it->text) + 28, h = 48;
         r.fill_rect({right - w, f.y + (f.h - h) * 0.5f, w, h}, ui.fade(it->colour), 14);
         r.draw_text(tag, {right - w + 14, f.y + (f.h - r.line_height(tag)) * 0.5f + r.ascent(tag)}, it->text);
         right -= w + 10;
