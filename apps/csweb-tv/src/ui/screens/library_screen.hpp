@@ -6,6 +6,7 @@
 // (library_sorting_mode, per profile). Account sync (AniList, MAL…) is not built.
 #pragma once
 
+#include "ui/widgets/side_menu.hpp"
 #include "app/router.hpp"
 
 #include "wnk/ui/collection.hpp"
@@ -14,7 +15,7 @@
 
 namespace csweb::ui {
 
-class LibraryScreen : public wnk::ui::Screen {
+class LibraryScreen : public MenuScreen {
  public:
     explicit LibraryScreen(app::Services &s);
     void on_show(wnk::ui::Ui &ui) override;
@@ -26,7 +27,7 @@ class LibraryScreen : public wnk::ui::Screen {
     app::Services &s_;
     int tab_ = 0;
     std::vector<library::Bookmark> shown_;
-    wnk::ui::Tabs *tabs_ = nullptr;
+    wnk::ui::Row *tabs_ = nullptr;
     wnk::ui::Button *sort_ = nullptr;
     wnk::ui::CollectionView *grid_ = nullptr;
     wnk::ui::Label *empty_ = nullptr;

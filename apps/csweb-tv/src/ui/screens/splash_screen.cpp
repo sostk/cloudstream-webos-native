@@ -2,6 +2,7 @@
 #include "ui/screens/splash_screen.hpp"
 
 #include "ui/theme/theme.hpp"
+#include "ui/widgets/cloud_hills.hpp"
 #include "ui/widgets/icons.hpp"
 
 #include <algorithm>
@@ -12,15 +13,15 @@ namespace csweb::ui {
 using namespace wnk::ui;
 
 namespace {
-// The "webOS" label of the launcher icon: white on the cloud's blue.
+// The "webOS" label of the launcher icon: the platform, under the name.
 class WebOsLabel : public View {
  protected:
-    wnk::Size measure_content(Ui &, wnk::Size) override { return {132, 44}; }
+    wnk::Size measure_content(Ui &, wnk::Size) override { return {170, 56}; }
     void draw(Ui &ui) override {
         auto &r = ui.renderer();
         const wnk::Rect f = frame();
-        r.fill_rect(f, ui.fade(theme::Color::hex(0x254CDBFF)), f.h * 0.5f);
-        const wnk::render::TextStyle s{ui.theme().bold, 26, ui.fade(theme::kText)};
+        r.fill_rect(f, ui.fade(theme::kSurfaceRaised), f.h * 0.5f);
+        const wnk::render::TextStyle s{ui.theme().bold, 32, ui.fade(theme::kText)};
         const float w = r.measure_text(s, "webOS");
         r.draw_text(s, {f.x + (f.w - w) * 0.5f, f.y + (f.h - r.line_height(s)) * 0.5f + r.ascent(s)}, "webOS");
     }
@@ -30,15 +31,16 @@ class WebOsLabel : public View {
 SplashScreen::SplashScreen(std::function<void(Ui &)> done) : Screen("CloudStream"), done_(std::move(done)) {
     name = "splash";
     set_background(theme::kBackground);
+    add<CloudHills>();
     auto &col = add<Column>(30);
     col.set_width(Dim::fill()).set_height(Dim::fill());
-    col.set_justify(Align::Center);
-    auto &logo = col.add<ImageView>(asset_url("brand/logo.png"));
+    col.set_padding({0, 200, 0, 0});
+    auto &logo = col.add<ImageView>(asset_url("brand/logo-bright.png"));
     logo.set_fit(ImageFit::Contain);
-    logo.set_size(360, 171);  // the cloud is 512 x 243
+    logo.set_size(560, 266);  // the cloud is 512 x 243
     logo.set_align(Align::Center, Align::Start);
     auto &title = col.add<Label>("CloudStream", TextRole::Title);
-    title.set_font_size(theme::kTitle).set_bold(true);
+    title.set_font_size(124).set_bold(true);
     title.set_align(Align::Center, Align::Start);
     col.add<WebOsLabel>().set_align(Align::Center, Align::Start);
 }

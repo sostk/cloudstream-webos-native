@@ -29,7 +29,14 @@ struct Blurred {
     int width = 0, height = 0;
     std::vector<uint8_t> rgba;
     uint64_t id = 0;  // unique per image
+    wnk::render::Color tone;  // the artwork's own colour, deep enough for white text (artwork_tone)
 };
+
+// The colour an artwork is remembered by: its strongest hue, averaged and brought to a
+// depth white text reads on (at least 7:1). Grey artwork gives the theme's own dark ground.
+wnk::render::Color artwork_tone(const std::vector<uint8_t> &rgba);
+// The same colour lighter, for buttons at rest on it (white text still at least 4.5:1).
+wnk::render::Color lighter_tone(wnk::render::Color tone);
 
 // Box-blurs (three passes, an approximate Gaussian) a copy of `src` scaled to at most `max_width`.
 Blurred blur(const wnk::image::ImageRGBA &src, int max_width = 160, int radius = 3);

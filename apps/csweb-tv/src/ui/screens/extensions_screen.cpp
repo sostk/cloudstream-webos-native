@@ -5,7 +5,9 @@
 #include "plugins/settings_support.hpp"
 #include "ui/theme/theme.hpp"
 #include "ui/widgets/glass_dialog.hpp"
+#include "ui/widgets/icons.hpp"
 #include "ui/widgets/pill_button.hpp"
+#include "ui/widgets/side_menu.hpp"
 
 #include "wnk/log.hpp"
 
@@ -37,9 +39,9 @@ Column &page(View &screen, const std::string &title, const std::string &intro) {
     auto &scroll = screen.add<ScrollView>();
     scroll.margin = 160;
     auto &col = scroll.add<Column>(22);
-    col.set_padding({theme::kSafeX, 80, theme::kSafeX, 80});
+    col.set_padding({theme::kContentX, 56, 64, 80});
     col.add<Label>(title, TextRole::Title).set_font_size(theme::kDisplay).set_bold(true);
-    if (!intro.empty()) col.add<Label>(intro).set_color(theme::kTextSecondary).set_max_lines(3).set_width(Dim::fixed(1400));
+    if (!intro.empty()) col.add<Label>(intro).set_color(theme::kTextSecondary).set_max_lines(3).set_width(Dim::fixed(1500));
     return col;
 }
 
@@ -52,12 +54,14 @@ struct ItemRow {
 ItemRow item_row(Column &list, const std::string &title, const std::string &detail) {
     auto &row = list.add<wnk::ui::Row>(20);
     row.set_width(Dim::fill());
-    row.set_padding({24, 18, 24, 18});
-    row.set_background(theme::kSurface, theme::kRadius);
+    row.set_padding({30, 20, 24, 20});
+    row.set_background(theme::kSurface, 34);
+    row.add<IconView>(icon_url("extensions")).set_size(44, 44).set_align(Align::Start, Align::Center);
     row.set_focus_scope();
     auto &text = row.add<Column>(6);
     text.set_width(Dim::fill());
-    text.add<Label>(title).set_bold(true);
+    text.set_align(Align::Start, Align::Center);
+    text.add<Label>(title).set_bold(true).set_font_size(34);
     if (!detail.empty()) text.add<Label>(detail, TextRole::Small).set_color(theme::kTextMuted).set_max_lines(2);
     auto &buttons = row.add<wnk::ui::Row>(12);
     buttons.set_align(Align::End, Align::Center);
@@ -67,13 +71,14 @@ ItemRow item_row(Column &list, const std::string &title, const std::string &deta
 
 // ---- Extensions ---------------------------------------------------------------------------------------
 
-ExtensionsScreen::ExtensionsScreen(app::Services &s) : Screen("Extensions"), s_(s) {
+ExtensionsScreen::ExtensionsScreen(app::Services &s) : MenuScreen("Extensions"), s_(s) {
     name = "extensions";
     auto &col = page(*this, "Extensions",
                      "Add the repositories you trust, then install their plugins. Plugins run on this TV inside "
                      "the plugin runtime; this app does not provide any.");
+    add_menu(*s_.router, SideMenu::Item::Extensions);
     auto &actions = col.add<wnk::ui::Row>(16);
-    actions.add<PillButton>("Add repository", "plus", PillButton::Style::Primary, [this](Ui &ui) { open_add(ui); }, 64)
+    actions.add<PillButton>("Add repository", "plus", PillButton::Style::Primary, [this](Ui &ui) { open_add(ui); }, theme::kPillH)
         .name = "extensions.add";
     summary_ = &col.add<Label>("");
     summary_->set_muted(true);
@@ -83,7 +88,7 @@ ExtensionsScreen::ExtensionsScreen(app::Services &s) : Screen("Extensions"), s_(
 }
 
 void ExtensionsScreen::on_show(Ui &ui) {
-    Screen::on_show(ui);
+    MenuScreen::on_show(ui);
     rebuild();
 }
 
@@ -105,9 +110,9 @@ void ExtensionsScreen::rebuild() {
                             r.url + "  ·  " + std::to_string(count) + " installed");
         const plugins::RepositoryData repo = r;
         auto &open = row.buttons->add<PillButton>("Plugins", "chevron-right", PillButton::Style::Glass,
-                                                  [this, repo](Ui &ui) { s_.router->open_repository(ui, repo); }, 60);
+                                                  [this, repo](Ui &ui) { s_.router->open_repository(ui, repo); }, 80);
         open.name = "extensions.repo." + r.name;
-        row.buttons->add<PillButton>("", "trash", PillButton::Style::Glass, [this, repo](Ui &ui) { confirm_remove(ui, repo); }, 60)
+        row.buttons->add<PillButton>("", "trash", PillButton::Style::Glass, [this, repo](Ui &ui) { confirm_remove(ui, repo); }, 80)
             .accessible_label = "Remove repository";
     }
     // Plugins whose repository is gone (or that failed to load) stay visible here.
@@ -128,7 +133,7 @@ void ExtensionsScreen::open_add(Ui &ui) {
     auto d = std::make_unique<GlassDialog>("Add repository", "A repository URL, a cloudstreamrepo:// link or a shortcode.");
     Dialog *dlg = d.get();
     auto &field = d->body().add<TextField>("https://… or shortcode");
-    field.set_width(Dim::fixed(800));
+    field.set_width(Dim::fixed(GlassDialog::kContentWidth));
     field.name = "extensions.add.url";
     TextField *f = &field;
     auto submit = [this, f](Ui &u) {
@@ -168,9 +173,10 @@ void ExtensionsScreen::confirm_remove(Ui &ui, const plugins::RepositoryData &rep
 // ---- Repository -----------------------------------------------------------------------------------------
 
 RepositoryScreen::RepositoryScreen(app::Services &s, plugins::RepositoryData repo)
-    : Screen(repo.name), s_(s), repo_(std::move(repo)) {
+    : MenuScreen(repo.name), s_(s), repo_(std::move(repo)) {
     name = "repository";
     auto &col = page(*this, repo_.name.empty() ? "Repository" : repo_.name, repo_.url);
+    add_menu(*s_.router, SideMenu::Item::Extensions);
     status_ = &col.add<Label>("Loading plugins…");
     status_->set_muted(true).set_max_lines(3);
     list_ = &col.add<Column>(14);
@@ -179,7 +185,7 @@ RepositoryScreen::RepositoryScreen(app::Services &s, plugins::RepositoryData rep
 }
 
 void RepositoryScreen::on_show(Ui &ui) {
-    Screen::on_show(ui);
+    MenuScreen::on_show(ui);
     if (plugins_.empty() && !fetching_) fetch();
 }
 
@@ -214,7 +220,7 @@ void RepositoryScreen::rebuild() {
         (s_.plugins->installed_plugin(repo_.url, sp.internal_name) ? installed : available).push_back(&sp);
     }
     auto heading = [this](const std::string &text) {
-        list_->add<Label>(text).set_bold(true).set_color(theme::kAccent).set_padding({0, 16, 0, 0});
+        list_->add<Label>(text).set_bold(true).set_font_size(theme::kHeadline).set_padding({0, 16, 0, 0});
     };
     for (size_t k = 0; k < installed.size() + available.size(); k++) {
         if (k == 0 && !installed.empty()) heading("Installed · " + std::to_string(installed.size()));
@@ -236,7 +242,7 @@ void RepositoryScreen::rebuild() {
         const plugins::SitePlugin plugin = sp;
         if (busy_ == sp.internal_name) {
             // Focusable, so focus stays on this row while the work runs.
-            row.buttons->add<PillButton>(ip ? "Working…" : "Installing…", "", PillButton::Style::Glass, ClickHandler{}, 60)
+            row.buttons->add<PillButton>(ip ? "Working…" : "Installing…", "", PillButton::Style::Glass, ClickHandler{}, 80)
                 .name = "plugin.busy." + sp.internal_name;
             continue;
         }
@@ -252,7 +258,7 @@ void RepositoryScreen::rebuild() {
                 busy_ = plugin.internal_name;
                 s_.plugins->install(repo_, plugin, finish("Installed"));
                 rebuild();
-            }, 60);
+            }, 80);
             b.name = "plugin.install." + sp.internal_name;
             b.set_enabled(!sp.disabled());
             continue;
@@ -262,13 +268,13 @@ void RepositoryScreen::rebuild() {
                 busy_ = plugin.internal_name;
                 s_.plugins->install(repo_, plugin, finish("Updated"));
                 rebuild();
-            }, 60).name = "plugin.update." + sp.internal_name;
+            }, 80).name = "plugin.update." + sp.internal_name;
         }
         const plugins::InstalledPlugin mine = *ip;
         // As CloudStream: a settings button only for a plugin that has settings (set openSettings).
         if (s_.plugins->has_settings(mine.id)) {
             auto &settings = row.buttons->add<PillButton>("", "settings", PillButton::Style::Glass,
-                                                          [this, mine](Ui &ui) { open_settings(ui, mine); }, 60);
+                                                          [this, mine](Ui &ui) { open_settings(ui, mine); }, 80);
             settings.accessible_label = "Plugin settings";
             settings.name = "plugin.settings." + sp.internal_name;
         }
@@ -276,7 +282,7 @@ void RepositoryScreen::rebuild() {
             busy_ = mine.internal_name;
             s_.plugins->uninstall(mine.id, finish("Removed"));
             rebuild();
-        }, 60);
+        }, 80);
         remove.accessible_label = "Remove plugin";
         remove.name = "plugin.remove." + sp.internal_name;
     }

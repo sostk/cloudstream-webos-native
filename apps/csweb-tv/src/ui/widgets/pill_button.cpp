@@ -10,8 +10,14 @@ namespace csweb::ui {
 
 using namespace wnk::ui;
 
+namespace {
+constexpr float kGrow = 6;  // a focused button reaches this far outside its frame
+float corner(float height) { return std::min(30.0f, height * 0.4f); }
+}  // namespace
+
 PillButton::PillButton(std::string text, std::string icon, Style style, ClickHandler on_click, float height)
-    : Button(std::move(text), std::move(on_click)), style_(style), height_(height) {
+    : Button(std::move(text), std::move(on_click)), style_(style), height_(height), fill_(theme::kSurfaceRaised) {
+    grow_.rate = 22;
     set_focus_ring(false);
     set_padding({});  // the pill's own insets are part of its measured size (Button pads otherwise)
     set_icon(std::move(icon));
@@ -23,8 +29,8 @@ PillButton &PillButton::set_selected(bool on) {
     return *this;
 }
 
-PillButton &PillButton::set_frosted(bool on) {
-    frosted_ = on;
+PillButton &PillButton::set_fill(wnk::render::Color c) {
+    fill_ = c;
     return *this;
 }
 
@@ -50,7 +56,7 @@ PillButton &PillButton::set_icon(std::string icon) {
     return *this;
 }
 
-float PillButton::text_size() const { return height_ >= 64 ? theme::kLabel + 2 : theme::kCaption; }
+float PillButton::text_size() const { return height_ >= 84 ? 34 : height_ >= 64 ? theme::kLabel : theme::kCaption; }
 
 wnk::Size PillButton::measure_content(Ui &ui, wnk::Size available) {
     const float icon = icon_.empty() ? 0 : height_ * 0.42f;
@@ -82,7 +88,9 @@ void PillButton::layout_content(Ui &ui, const wnk::Rect &content) {
 void PillButton::update(Ui &ui, float dt) {
     Button::update(ui, dt);
     const bool focused = ui.is_focused(this);
-    const bool dark = focused || style_ == Style::Primary;
+    const bool dark = focused;
+    grow_.target = focused ? kGrow : 0;
+    grow_.step(dt);
     if (icon_light_ && dark != shown_dark_) {
         shown_dark_ = dark;
         icon_light_->set_visible(!dark);
@@ -94,22 +102,17 @@ void PillButton::draw(Ui &ui) {
     auto &r = ui.renderer();
     const wnk::Rect f = frame();
     const bool focused = ui.is_focused(this);
-    const float radius = f.h * 0.5f;
-    if (style_ == Style::Primary) {
-        if (focused) r.fill_rect({f.x - 6, f.y - 6, f.w + 12, f.h + 12}, ui.fade(theme::kFocusFill.with_alpha(0.3f)), radius + 6);
-        r.fill_rect(f, ui.fade(theme::kFocusFill), radius);
-    } else if (focused) {
-        r.fill_rect(f, ui.fade(theme::kFocusFill), radius);
-    } else if (style_ == Style::Glass && frosted_) {
-        surface_.draw(ui, f, radius, glass::chip_style(), 1, {}, glass::scroll_shift(*this));
-    } else if (style_ == Style::Glass) {
-        r.fill_rect(f, ui.fade(theme::kGlassBorder), radius);
-        r.fill_rect({f.x + 1, f.y + 1, f.w - 2, f.h - 2}, ui.fade(theme::Color::hex(0x1E2129FF)), radius - 1);
-    } else if (selected_) {
-        r.fill_rect(f, ui.fade(theme::kSurfaceRaised), radius);
+    const float g = grow_.value;
+    const wnk::Rect box{f.x - g, f.y - g * 0.6f, f.w + g * 2, f.h + g * 1.2f};
+    const float radius = corner(f.h);
+    if (focused) {
+        r.fill_rect(box, ui.fade(theme::kFocusFill), radius + g * 0.5f);
+    } else {
+        if (style_ != Style::Ghost || selected_) r.fill_rect(box, ui.fade(fill_), radius);
+        if (selected_ && style_ != Style::Ghost) r.stroke_rect(f, ui.fade(theme::kAccent), 4, radius);
     }
     if (text().empty()) return;
-    const bool dark = focused || style_ == Style::Primary;
+    const bool dark = focused;
     const wnk::render::TextStyle s{ui.theme().bold, text_size(),
                                    ui.fade(!enabled() ? theme::kTextMuted : dark ? theme::kOnFocus : theme::kText)};
     const float icon = icon_.empty() ? 0 : height_ * 0.42f + 12;

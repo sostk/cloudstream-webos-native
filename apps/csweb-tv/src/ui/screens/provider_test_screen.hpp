@@ -6,6 +6,7 @@
 // again, Stop cancels them.
 #pragma once
 
+#include "ui/widgets/side_menu.hpp"
 #include "app/router.hpp"
 #include "runtime/provider_test.hpp"
 
@@ -22,7 +23,7 @@ namespace csweb::ui {
 
 class PillButton;
 
-class ProviderTestScreen : public wnk::ui::Screen {
+class ProviderTestScreen : public MenuScreen {
  public:
     explicit ProviderTestScreen(app::Services &s);
     ~ProviderTestScreen() override;

@@ -13,6 +13,8 @@ FFmpeg (LGPL-2.1+, player only). LG libraries and libcurl are used from the TV, 
 The app adds Noto Emoji and Noto Sans Math (both OFL-1.1, google/fonts `8b0a1d0`, `emoji-font/` and
 `math-font/` each with its OFL.txt; fetched by apps/csweb-tv/CMakeLists.txt and checked by SHA-256, not
 stored in git) as fallback fonts.
+Interface font: Gabarito Medium and Bold (OFL-1.1, google/fonts `8b0a1d0`), in `apps/csweb-tv/assets/app-font/`
+with its OFL.txt and packaged as `app-font/`.
 Resolved on TV: yes (kit records; our probe ipk installs and runs) `[HW]`.
 
 ## 2. Candidate on-device runtime: art_standalone (Alpine edge, prebuilt)

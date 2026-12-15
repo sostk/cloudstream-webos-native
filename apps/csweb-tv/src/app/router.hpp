@@ -41,7 +41,7 @@ class Router {
  public:
     Router(Services &services, wnk::ui::Navigator &nav);
 
-    enum class Tab { Home, Search, Library, Settings };
+    enum class Tab { Home, Search, Library, Extensions, Settings };
     void open_tab(wnk::ui::Ui &ui, Tab tab);
     void open_search(wnk::ui::Ui &ui, const std::string &query);
     // `resume`: play the show's resume episode once the details have loaded (Continue watching).

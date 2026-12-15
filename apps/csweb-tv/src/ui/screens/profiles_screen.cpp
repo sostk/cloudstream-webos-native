@@ -4,7 +4,9 @@
 #include "profiles/profiles.hpp"
 #include "ui/theme/theme.hpp"
 #include "ui/widgets/glass_dialog.hpp"
+#include "ui/widgets/cloud_hills.hpp"
 #include "ui/widgets/pill_button.hpp"
+#include "ui/widgets/sheet_row.hpp"
 #include "ui/widgets/pin_pad.hpp"
 #include "ui/widgets/profile_avatar.hpp"
 
@@ -15,6 +17,7 @@ namespace csweb::ui {
 using namespace wnk::ui;
 
 namespace {
+constexpr float kTileGap = 40;
 constexpr const char *kCat = "csweb";
 
 void prompt_pin(Ui &ui, const std::string &title, const std::string &message,
@@ -23,7 +26,7 @@ void prompt_pin(Ui &ui, const std::string &title, const std::string &message,
     Dialog *dlg = d.get();
     auto &field = d->body().add<TextField>("4 digits");
     field.set_password(true).set_max_length(4);
-    field.set_width(Dim::fixed(500));
+    field.set_width(Dim::fixed(GlassDialog::kContentWidth));
     field.name = "profiles.pin";
     TextField *f = &field;
     field.set_on_submit([done, dlg](Ui &u, const std::string &pin) {
@@ -44,7 +47,7 @@ void ask_profile_name(Ui &ui, const std::string &title, const std::string &curre
     auto &field = d->body().add<TextField>("Name");
     field.set_max_length(40);
     field.set_text(current);
-    field.set_width(Dim::fixed(700));
+    field.set_width(Dim::fixed(GlassDialog::kContentWidth));
     field.name = "profiles.name";
     TextField *f = &field;
     field.set_on_submit([done, dlg](Ui &u, const std::string &name) {
@@ -59,10 +62,8 @@ void ask_profile_name(Ui &ui, const std::string &title, const std::string &curre
 
 void choose_profile_colour(Ui &ui, app::Services &s, int key_index, std::function<void(Ui &)> changed) {
     auto d = std::make_unique<GlassDialog>("Colour");
-    // Six avatars with their focus rings need more than the standard panel's content width.
-    d->set_panel_width(1060);
     Dialog *dlg = d.get();
-    auto &row = d->body().add<wnk::ui::Row>(24);
+    auto &row = d->body().add<wnk::ui::Row>(0);
     row.set_focus_scope();
     const profiles::Profile *p = s.profiles.find(key_index);
     View *current = nullptr;
@@ -72,7 +73,7 @@ void choose_profile_colour(Ui &ui, app::Services &s, int key_index, std::functio
             s.profile_changed.emit();
             dlg->dismiss(u);
             if (changed) changed(u);
-        }, 96);
+        }, 80);
         a.name = "profiles.colour." + std::to_string(c);
         a.accessible_label = "Colour " + std::to_string(c + 1);
         if (p && p->image_index == c) current = &a;
@@ -103,19 +104,20 @@ ProfilesScreen::ProfilesScreen(app::Services &s, bool startup, std::function<voi
     : Screen("Profiles"), s_(s), startup_(startup), on_chosen_(std::move(on_chosen)) {
     name = "profiles";
     set_background(theme::kBackground);
-    auto &col = add<Column>(34);
+    add<CloudHills>();
+    auto &col = add<Column>(30);
     col.set_width(Dim::fill()).set_height(Dim::fill());
-    col.set_padding({theme::kSafeX, 150, theme::kSafeX, 80});
+    col.set_padding({theme::kSafeX, 96, theme::kSafeX, 0});
     col.set_align(Align::Center, Align::Start);
-    auto &title = col.add<Label>("Who's watching?", TextRole::Title);
-    title.set_font_size(56).set_bold(true);
-    title.set_align(Align::Center, Align::Start);
+    title_ = &col.add<Label>("Who's watching?", TextRole::Title);
+    title_->set_font_size(104).set_bold(true);
+    title_->set_align(Align::Center, Align::Start);
     hint_ = &col.add<Label>("");
-    hint_->set_color(theme::kTextMuted).set_font_size(theme::kLabel);
+    hint_->set_color(theme::kTextSecondary).set_font_size(theme::kLabel);
     hint_->set_align(Align::Center, Align::Start);
-    tiles_ = &col.add<wnk::ui::Row>(64);
+    tiles_ = &col.add<wnk::ui::Row>(kTileGap);
     tiles_->set_align(Align::Center, Align::Start);
-    tiles_->set_padding({0, 26, 0, 0});
+    tiles_->set_padding({0, 16, 0, 0});
     tiles_->set_focus_scope();
     pin_ = &col.add<PinPad>([this](Ui &ui, const std::string &pin) {
         const int key = pin_for_;
@@ -129,19 +131,17 @@ ProfilesScreen::ProfilesScreen(app::Services &s, bool startup, std::function<voi
         s_.router->switch_profile(ui, key);  // pops this screen
         if (startup && chosen) chosen(ui);
     });
-    pin_->set_padding({0, 30, 0, 0});
+    pin_->on_close = [this](Ui &ui) { close_pin(ui); };
     pin_->set_align(Align::Center, Align::Start);
     pin_->set_visible(false);
 
-    auto &corner = add<wnk::ui::Row>(0);
-    corner.set_align(Align::End, Align::End);
-    corner.set_padding({0, 0, theme::kSafeX, 64});
-    manage_ = &corner.add<PillButton>("Manage profiles", "settings", PillButton::Style::Glass, [this](Ui &ui) {
+    manage_ = &col.add<PillButton>("Manage profiles", "edit", PillButton::Style::Glass, [this](Ui &ui) {
         managing_ = !managing_;
         close_pin(ui);
         rebuild();
         if (first_) ui.focus(first_);
-    }, 60);
+    }, theme::kPillH);
+    manage_->set_align(Align::Center, Align::Start);
     manage_->name = "profiles.manage";
     rebuild();
 }
@@ -178,19 +178,20 @@ void ProfilesScreen::rebuild() {
     hint_->set_text(managing_ ? "Choose a profile to change it."
                               : "Each profile has its own library, home source and searches.");
     manage_->set_text(managing_ ? "Done" : "Manage profiles");
-    manage_->set_icon(managing_ ? "check" : "settings");
+    manage_->set_icon(managing_ ? "check" : "edit");
+    const float size = ProfileAvatar::fitting(s_.profiles.all().size() + 1, kTileGap, 1920 - theme::kSafeX * 2);
     for (const auto &p : s_.profiles.all()) {
         const int key = p.key_index;
         auto &a = tiles_->add<ProfileAvatar>(p.name, profiles::initials(p.name), p.image_index, [this, key](Ui &ui) {
             if (managing_) edit(ui, key);
             else choose(ui, key);
-        });
+        }, size);
         a.set_badge(managing_ ? ProfileAvatar::Badge::Edit : p.locked() ? ProfileAvatar::Badge::Lock : ProfileAvatar::Badge::None);
         a.set_current(!managing_ && key == s_.profiles.selected() && s_.profiles.all().size() > 1);
         a.name = "profiles.profile." + std::to_string(key);
         if (first_ == nullptr || key == s_.profiles.selected()) first_ = &a;
     }
-    auto &add = tiles_->add<ProfileAvatar>("Add", "+", -1, [this](Ui &ui) { add_profile(ui); });
+    auto &add = tiles_->add<ProfileAvatar>("Add", "+", -1, [this](Ui &ui) { add_profile(ui); }, size);
     add.name = "profiles.add";
     add.accessible_label = "Add profile";
 }
@@ -227,8 +228,14 @@ void ProfilesScreen::open_pin(Ui &ui, int key_index) {
     pin_for_ = key_index;
     pin_->clear();
     pin_->set_prompt("Enter the PIN for " + p->name);
+    show_tiles(false);
     pin_->set_visible(true);
     if (pin_->first_key()) ui.focus(pin_->first_key());
+}
+
+void ProfilesScreen::show_tiles(bool on) {
+    for (View *v : {static_cast<View *>(title_), static_cast<View *>(hint_), static_cast<View *>(tiles_), static_cast<View *>(manage_)})
+        v->set_visible(on);
 }
 
 void ProfilesScreen::close_pin(Ui &ui) {
@@ -237,6 +244,7 @@ void ProfilesScreen::close_pin(Ui &ui) {
     pin_for_ = -1;
     pin_->clear();
     pin_->set_visible(false);
+    show_tiles(true);
     for (const auto &v : tiles_->children()) {
         if (v->name == "profiles.profile." + std::to_string(key)) ui.focus(v.get());
     }
@@ -249,12 +257,12 @@ void ProfilesScreen::edit(Ui &ui, int key_index) {
     auto d = std::make_unique<GlassDialog>(p->name);
     Dialog *dlg = d.get();
     auto add = [&](const std::string &text, const std::string &icon, std::function<void(Ui &)> fn, const std::string &id) {
-        d->body().add<PillButton>(text, icon, PillButton::Style::Glass, [dlg, fn](Ui &u) {
+        d->body().add<SheetRow>(text, "", [dlg, fn](Ui &u) {
             dlg->dismiss(u);
             fn(u);
-        }, 60).name = "profiles.edit." + id;
+        }).set_icon(icon).name = "profiles.edit." + id;
     };
-    add("Rename", "", [this, key_index](Ui &u) {
+    add("Rename", "edit", [this, key_index](Ui &u) {
         const profiles::Profile *q = s_.profiles.find(key_index);
         ask_profile_name(u, "Rename profile", q ? q->name : "", [this, key_index](Ui &v, const std::string &name) {
             if (s_.profiles.rename(key_index, name)) save();

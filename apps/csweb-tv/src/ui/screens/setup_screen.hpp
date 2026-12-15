@@ -37,9 +37,7 @@ class SetupScreen : public wnk::ui::Screen {
     app::Services &s_;
     std::function<void(wnk::ui::Ui &, bool)> done_;
     int step_ = 0;
-    wnk::ui::Row *steps_ = nullptr;
     wnk::ui::Column *main_ = nullptr;
-    wnk::ui::Column *side_ = nullptr;
     wnk::ui::View *first_ = nullptr;
     int focus_key_ = -1;  // a profile to focus after the row is rebuilt
 };

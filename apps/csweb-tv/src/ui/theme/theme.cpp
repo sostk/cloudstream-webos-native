@@ -4,23 +4,29 @@
 namespace csweb::ui::theme {
 
 Color avatar_colour(int index) {
-    static const Color colours[] = {Color::hex(0x5B6CFFFF), Color::hex(0xE0567AFF), Color::hex(0x2FA88BFF),
-                                    Color::hex(0xE39A2EFF), Color::hex(0x8E5BD6FF), Color::hex(0x3D8FD9FF)};
+    static const Color colours[] = {Color::hex(0xFFC83DFF), Color::hex(0xFFB3C7FF), Color::hex(0x8CF0C4FF),
+                                    Color::hex(0xFF9A62FF), Color::hex(0xC9B2FFFF), Color::hex(0x8CC4FFFF)};
     return colours[index >= 0 && index < 6 ? index : 0];
 }
 
 wnk::ui::Theme make_kit_theme() {
     wnk::ui::Theme t;
     t.background = kBackground;
-    t.surface = Color::hex(0x161A22FF);
-    t.raised = Color::hex(0x222734FF);
-    t.raised_focused = Color::hex(0x3A4258FF);
+    t.surface = kSurface;
+    t.raised = kSurface;
+    t.raised_focused = kSurfaceRaised;
     t.text = kText;
     t.text_muted = kTextMuted;
-    t.text_disabled = Color::hex(0x5D6474FF);
+    t.text_disabled = Color::hex(0x9296A1FF);
     t.accent = kAccent;
-    t.focus_ring = kFocusFill;  // white ring, as in the designs
-    t.scrim = Color::hex(0x05060ACC);
+    t.focus_ring = kFocusFill;
+    t.focus_fill = true;  // settings rows turn white when focused, as every other control
+    t.focus_fill_color = kFocusFill;
+    t.on_focus_fill = kOnFocus;
+    t.on_focus_fill_muted = kOnFocusMuted;
+    t.toast = kMenu;
+    t.toast_text = kText;
+    t.scrim = Color::hex(0x00000099);
     t.placeholder = kPlaceholder;
     t.radius = kRadius;
     t.ring_width = 4;

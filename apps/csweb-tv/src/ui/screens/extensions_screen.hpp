@@ -6,13 +6,14 @@
 // removes its plugins too. The app ships no repositories and no plugins.
 #pragma once
 
+#include "ui/widgets/side_menu.hpp"
 #include "app/router.hpp"
 
 #include "wnk/ui/navigation.hpp"
 
 namespace csweb::ui {
 
-class ExtensionsScreen : public wnk::ui::Screen {
+class ExtensionsScreen : public MenuScreen {
  public:
     explicit ExtensionsScreen(app::Services &s);
     void on_show(wnk::ui::Ui &ui) override;
@@ -30,7 +31,7 @@ class ExtensionsScreen : public wnk::ui::Screen {
 };
 
 // One repository's plugins (CloudStream's PluginsFragment): install, update, remove, settings.
-class RepositoryScreen : public wnk::ui::Screen {
+class RepositoryScreen : public MenuScreen {
  public:
     RepositoryScreen(app::Services &s, plugins::RepositoryData repo);
     void on_show(wnk::ui::Ui &ui) override;

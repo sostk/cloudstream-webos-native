@@ -22,7 +22,7 @@
 
 namespace csweb::ui {
 
-class Backdrop;
+class HeroArt;
 class PillButton;
 
 class DetailsScreen : public wnk::ui::Screen {
@@ -31,11 +31,16 @@ class DetailsScreen : public wnk::ui::Screen {
     ~DetailsScreen() override;
     void on_show(wnk::ui::Ui &ui) override;
 
+ protected:
+    void update(wnk::ui::Ui &ui, float dt) override;
+
 
  private:
     void load(wnk::ui::Ui &ui);
     void show(wnk::ui::Ui &ui);
     void show_group(const runtime::EpisodeGroup &g, size_t range);
+    void fill_episodes();          // the shown range's cards
+    void show_synopsis(size_t i);  // of the shown range's card i
     void play(wnk::ui::Ui &ui, const runtime::Episode *ep);
     void play_resume(wnk::ui::Ui &ui);
     void refresh_library();
@@ -54,9 +59,9 @@ class DetailsScreen : public wnk::ui::Screen {
     runtime::RuntimeClient::RequestId request_ = 0;
     bool loaded_ = false;
     bool resume_on_load_ = false;
-    std::vector<std::pair<class EpisodeRow *, std::string>> rows_;  // shown rows and their episode data
+    size_t first_ = 0, shown_ = 0;  // the episodes of group_ in the row
 
-    Backdrop *backdrop_ = nullptr;
+    HeroArt *art_ = nullptr;
     wnk::ui::Column *content_ = nullptr;
     wnk::ui::Label *title_ = nullptr, *meta_ = nullptr, *tags_ = nullptr, *plot_ = nullptr, *status_ = nullptr;
     PillButton *play_ = nullptr, *resume_ = nullptr, *bookmark_ = nullptr;
@@ -65,7 +70,8 @@ class DetailsScreen : public wnk::ui::Screen {
     core::Signal::Subscription plugins_sub_;  // waiting for the provider's plugin to load
     bool waiting_plugins_ = false;
     wnk::ui::Row *group_row_ = nullptr, *range_row_ = nullptr;
-    wnk::ui::Column *episodes_ = nullptr;
+    wnk::ui::CollectionView *episodes_ = nullptr;
+    wnk::ui::Label *synopsis_ = nullptr;
     wnk::ui::Label *cast_title_ = nullptr, *more_title_ = nullptr;
     wnk::ui::CollectionView *cast_ = nullptr;  // ActorAdaptor: photo, name, role
     wnk::ui::CollectionView *more_ = nullptr;

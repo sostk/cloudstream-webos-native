@@ -12,6 +12,7 @@
 #include "ui/widgets/glass_dialog.hpp"
 #include "ui/widgets/pill_button.hpp"
 #include "ui/widgets/seek_bar.hpp"
+#include "ui/widgets/sheet_row.hpp"
 
 #include "wnk/log.hpp"
 #include "wnk/ui/forms.hpp"
@@ -32,6 +33,7 @@ namespace {
 
 // The control bar hides this long after the last key press or the start of playback.
 constexpr double kControlsHideMs = 4000;
+constexpr double kUpNextMs = 8000;  // the card before the next episode starts by itself
 constexpr const char *kCat = "csweb";
 
 std::string clock_text(int64_t us) {
@@ -57,7 +59,7 @@ std::string host_of(const std::string &url) {
 }
 
 std::string track_name(const TrackInfo &t) {
-    std::string name = !t.title.empty() ? t.title : !t.language.empty() ? t.language : "Track " + std::to_string(t.index);
+    std::string name = !t.title.empty() ? t.title : !t.language.empty() && t.language != "und" ? t.language : "Track " + std::to_string(t.index);
     if (!t.codec_label.empty()) name += " (" + t.codec_label + ")";
     return name;
 }
@@ -81,64 +83,83 @@ PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
     subs_view_->set_text_style(s_.settings->get_bool(settings::kSubtitleBox, false) ? SubtitleView::TextStyle::Box
                                                                                       : SubtitleView::TextStyle::Outline);
 
-    // Controls: a dark band at the bottom.
-    bar_ = &add<Column>(16);
+    // Controls: one floating panel near the bottom (docs/design/redesign).
+    bar_ = &add<Column>(0);
     bar_->set_align(Align::Stretch, Align::End);
-    bar_->set_padding({theme::kSafeX, 40, theme::kSafeX, 56});
-    bar_->set_background(theme::Color::hex(0x05060AD0));
-    auto &top = bar_->add<wnk::ui::Row>(24);
-    auto &titles = top.add<Column>(6);
+    bar_->set_padding({48, 0, 48, 48});
+    auto &panel = bar_->add<Column>(26);
+    panel.set_width(Dim::fill());
+    panel.set_background(theme::kGlass, 72);
+    panel.set_padding({52, 36, 52, 40});
+    auto &top = panel.add<wnk::ui::Row>(24);
+    top.set_width(Dim::fill());
+    auto &titles = top.add<Column>(4);
     titles.set_width(Dim::fill());
-    auto &title_row = titles.add<wnk::ui::Row>(14);
-    title_ = &title_row.add<Label>(target_.title, TextRole::Title);
-    title_->set_bold(true);
-    bar_badge_row_ = &title_row.add<wnk::ui::Row>(8);
-    bar_badge_row_->set_align(Align::Start, Align::Center);
-    auto &sub = titles.add<Label>(target_.subtitle);
-    sub.set_color(theme::kTextSecondary);
+    title_ = &titles.add<Label>(target_.title, TextRole::Title);
+    title_->set_bold(true).set_font_size(56).set_max_lines(1);
+    auto &line = titles.add<wnk::ui::Row>(20);
+    auto &sub = line.add<Label>(target_.subtitle);
+    sub.set_color(theme::kTextSecondary).set_font_size(theme::kLabel);
     sub.set_visible(!target_.subtitle.empty());
+    if (!target_.subtitle.empty()) line.add<Label>("·").set_font_size(theme::kLabel);
+    source_ = &line.add<Label>("");
+    source_->set_color(theme::kTextSecondary).set_font_size(theme::kLabel);
+    torrent_info_ = &line.add<Label>("");
+    torrent_info_->set_color(theme::kTextSecondary).set_font_size(theme::kLabel);
+    torrent_info_->set_visible(false);
     status_ = &top.add<Label>("");
-    status_->set_muted(true).set_align(Align::End, Align::End);
+    status_->set_color(theme::kTextSecondary).set_align(Align::End, Align::Center);
+    bar_badge_row_ = &top.add<wnk::ui::Row>(14);
+    bar_badge_row_->set_align(Align::End, Align::Center);
+
+    auto &timeline = panel.add<wnk::ui::Row>(24);
+    timeline.set_width(Dim::fill());
+    time_ = &timeline.add<Label>("--:--");
+    time_->set_bold(true).set_font_size(34).set_align(Align::Start, Align::Center);
     // Focusable like CloudStream's time bar: Up from the buttons, Left/Right scrub.
-    progress_ = &bar_->add<SeekBar>(
+    progress_ = &timeline.add<SeekBar>(
         [this](Ui &, int64_t at) {
             if (controller_) controller_->seek(at);
         },
         [this](Ui &) { show_controls(); });
     progress_->name = "player.seekbar";
-    auto &times = bar_->add<wnk::ui::Row>(24);
-    time_ = &times.add<Label>("--:-- / --:--");
-    time_->set_width(Dim::fill());
-    torrent_info_ = &times.add<Label>("", TextRole::Small);
-    torrent_info_->set_color(theme::kTextSecondary);
-    torrent_info_->set_visible(false);
-    source_ = &times.add<Label>("", TextRole::Small);
-    source_->set_muted(true);
-    auto &buttons = bar_->add<wnk::ui::Row>(16);
+    progress_->set_width(Dim::fill()).set_align(Align::Start, Align::Center);
+    time_left_ = &timeline.add<Label>("");
+    time_left_->set_bold(true).set_font_size(34).set_align(Align::End, Align::Center);
+
+    auto &buttons = panel.add<wnk::ui::Row>(18);
+    buttons.set_width(Dim::fill());
     buttons_row_ = &buttons;
     buttons.set_focus_scope();
-    buttons.add<PillButton>("", "replay", PillButton::Style::Glass, [this](Ui &) {
+    constexpr float kH = theme::kPillH;
+    auto icon = [&](const char *name, const char *label, ClickHandler go) -> PillButton & {
+        auto &b = buttons.add<PillButton>("", name, PillButton::Style::Glass, std::move(go), kH);
+        b.accessible_label = label;
+        return b;
+    };
+    icon("replay", "Back", [this](Ui &) {
         if (controller_) controller_->seek_relative(-seek_us(false));
-    }, 64).accessible_label = "Back";
-    pause_ = &buttons.add<PillButton>("", "pause", PillButton::Style::Glass, [this](Ui &) {
+    });
+    pause_ = &icon("pause", "Play or pause", [this](Ui &) {
         if (controller_) controller_->toggle_pause();
-    }, 64);
-    pause_->accessible_label = "Play or pause";
+    });
     pause_->name = "player.pause";
-    buttons.add<PillButton>("", "skip", PillButton::Style::Glass, [this](Ui &) {
+    pause_->set_width(Dim::fixed(132));
+    icon("refresh", "Forward", [this](Ui &) {
         if (controller_) controller_->seek_relative(seek_us(false));
-    }, 64).accessible_label = "Forward";
-    auto &src = buttons.add<PillButton>("Sources", "play", PillButton::Style::Glass, [this](Ui &ui) { open_sources(ui); }, 64);
-    src.name = "player.sources";
-    buttons.add<PillButton>("Subtitles", "subtitles", PillButton::Style::Glass, [this](Ui &ui) { open_subtitles(ui); }, 64)
-        .name = "player.subtitles";
-    buttons.add<PillButton>("Tracks", "audio", PillButton::Style::Glass, [this](Ui &ui) { open_tracks(ui); }, 64).name =
-        "player.tracks";
-    next_ = &buttons.add<PillButton>("Next episode", "skip", PillButton::Style::Glass, [this](Ui &ui) { play_next(ui); }, 64);
+    });
+    next_ = &icon("skip", "Next episode", [this](Ui &ui) { play_next(ui); });
     next_->name = "player.next";
     next_->set_visible(!target_.queue.empty());
+    buttons.add<View>().set_width(Dim::fill());
+    buttons.add<PillButton>("Sources", "link", PillButton::Style::Glass, [this](Ui &ui) { open_sources(ui); }, kH)
+        .name = "player.sources";
+    buttons.add<PillButton>("Subtitles", "subtitles", PillButton::Style::Glass, [this](Ui &ui) { open_subtitles(ui); }, kH)
+        .name = "player.subtitles";
+    buttons.add<PillButton>("Tracks", "audio", PillButton::Style::Glass, [this](Ui &ui) { open_tracks(ui); }, kH).name =
+        "player.tracks";
     // isThereEpisodes: more than one episode in the list.
-    auto &eps = buttons.add<PillButton>("Episodes", "more", PillButton::Style::Glass, [this](Ui &ui) { open_episodes(ui); }, 64);
+    auto &eps = buttons.add<PillButton>("Episodes", "more", PillButton::Style::Glass, [this](Ui &ui) { open_episodes(ui); }, kH);
     eps.name = "player.episodes";
     eps.set_visible(target_.episodes.size() > 1);
     bar_->set_visible(false);
@@ -155,7 +176,7 @@ PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
     starter_badge_row_ = &starter_hud_->add<wnk::ui::Row>(10);
     starter_badge_row_->set_align(Align::End, Align::Start);
     starter_badge_row_->set_padding({14, 8, 14, 8});
-    starter_badge_row_->set_background(theme::Color::hex(0x0C0F17CC), 10.0f);
+    starter_badge_row_->set_background(theme::Color::hex(0x191B20D9), 24.0f);
     starter_hud_->set_visible(false);
 
     // Loading overlay (CloudStream's link loading screen, with Skip loading).
@@ -163,15 +184,15 @@ PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
     loading_view_ = &loading;
     loading.set_width(Dim::fill()).set_height(Dim::fill());
     loading.set_background(theme::kBackground);
-    loading.set_padding({theme::kSafeX, 360, theme::kSafeX, 80});
+    loading.set_padding({theme::kSafeX, 380, theme::kSafeX, 80});
     auto &lt = loading.add<Label>(target_.title, TextRole::Title);
     lt.set_font_size(theme::kDisplay).set_bold(true).set_max_lines(2);
     loading.add<Label>(target_.subtitle).set_color(theme::kTextSecondary);
     loading_text_ = &loading.add<Label>("Loading links…");
     loading_text_->set_muted(true).set_max_lines(3);
     auto &lrow = loading.add<wnk::ui::Row>(18);
-    lrow.add<Spinner>(56);
-    skip_ = &lrow.add<PillButton>("Skip loading", "skip", PillButton::Style::Primary, [this](Ui &ui) { start_best(ui); }, 64);
+    lrow.add<Spinner>(64).set_align(Align::Start, Align::Center);
+    skip_ = &lrow.add<PillButton>("Skip loading", "skip", PillButton::Style::Primary, [this](Ui &ui) { start_best(ui); }, theme::kPillH);
     skip_->name = "player.skip";
     skip_->set_visible(false);
 }
@@ -193,7 +214,11 @@ void PlayerScreen::on_hide(Ui &ui) {
     Screen::on_hide(ui);
 }
 
-bool PlayerScreen::on_back(Ui &) {
+bool PlayerScreen::on_back(Ui &ui) {
+    if (up_next_ != nullptr) {
+        hide_up_next(ui);
+        return true;
+    }
     save_position();
     stop_playback();
     return false;
@@ -522,17 +547,23 @@ player::LinkPreferences PlayerScreen::link_preferences() const {
     return p;
 }
 
-std::string PlayerScreen::link_label(const runtime::Link &l) const {
-    std::string label = l.name.empty() ? l.source : l.name;
+std::vector<std::string> PlayerScreen::link_tags(const runtime::Link &l) {
+    std::vector<std::string> tags;
     std::string q = runtime::quality_label(l.quality);
     if (q.empty()) {
         if (player::is_4k(l)) q = "4K";
         else if (player::is_1080p(l)) q = "1080p";
         else if (player::is_720p(l)) q = "720p";
     }
-    if (!q.empty()) label += "  ·  " + q;
-    if (player::is_dolby_vision(l)) label += "  ·  DV";
-    if (player::is_dolby_atmos(l)) label += "  ·  Atmos";
+    if (!q.empty()) tags.push_back(q);
+    if (player::is_dolby_vision(l)) tags.push_back("Vision");
+    if (player::is_dolby_atmos(l)) tags.push_back("Atmos");
+    return tags;
+}
+
+std::string PlayerScreen::link_label(const runtime::Link &l) const {
+    std::string label = l.name.empty() ? l.source : l.name;
+    for (const std::string &t : link_tags(l)) label += "  ·  " + t;
     return label;
 }
 
@@ -581,17 +612,17 @@ void PlayerScreen::populate_quality_badges(const runtime::Link &link, const wnk:
             row->add<QualityBadge>(info.resolution, kind, font_size);
         }
         if (info.dolby_vision) {
-            row->add<QualityBadge>("VISION", QualityBadge::Kind::DolbyVision, font_size * 0.9f);
+            row->add<QualityBadge>("VISION", QualityBadge::Kind::DolbyVision, font_size);
         } else if (info.hdr) {
-            row->add<QualityBadge>("HDR", QualityBadge::Kind::Hdr, font_size * 0.9f);
+            row->add<QualityBadge>("HDR", QualityBadge::Kind::Hdr, font_size);
         }
         if (info.dolby_atmos) {
-            row->add<QualityBadge>("ATMOS", QualityBadge::Kind::DolbyAtmos, font_size * 0.9f);
+            row->add<QualityBadge>("ATMOS", QualityBadge::Kind::DolbyAtmos, font_size);
         }
     };
 
-    populate(starter_badge_row_, 24.0f);
-    populate(bar_badge_row_, 20.0f);
+    populate(starter_badge_row_, 28.0f);
+    populate(bar_badge_row_, 28.0f);
 
     const bool has_any = !info.resolution.empty() || info.dolby_vision || info.hdr || info.dolby_atmos;
     if (starter_hud_) starter_hud_->set_visible(has_any);
@@ -603,7 +634,7 @@ void PlayerScreen::show_controls() {
 }
 
 bool PlayerScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
-    if (!controller_ || e.phase == Phase::Release) return false;
+    if (!controller_ || e.phase == Phase::Release || up_next_ != nullptr) return false;
     const bool hidden = bar_->opacity() < 0.5f;
     // Down on the bar's bottom row hides it at once (issue #44).
     if (!hidden && e.action == Action::Down && buttons_row_ != nullptr && ui.focused() != nullptr &&
@@ -664,8 +695,7 @@ void PlayerScreen::update(Ui &ui, float dt) {
         save_position();
         // PlayerView: the next episode starts by itself only with autoplay_next_key on (the default).
         if (!target_.queue.empty() && s_.settings->get_bool(settings::kAutoplayNext, true)) {
-            play_next(ui);
-            return;
+            show_up_next(ui);
         }
     }
     if (!controller_) return;
@@ -695,7 +725,11 @@ void PlayerScreen::update(Ui &ui, float dt) {
     const bool live = s.duration_us == kNoTime && (s.info.container == "dash" || s.info.container == "hls");
     progress_->set_times(s.position_us, s.duration_us);
     // While scrubbing the time shows the target (Media3 updates exo_position on every scrub move).
-    time_->set_text(clock_text(progress_->shown_position()) + " / " + (live ? std::string("LIVE") : clock_text(s.duration_us)));
+    const int64_t at = progress_->shown_position();
+    time_->set_text(clock_text(at));
+    time_left_->set_text(live ? std::string("LIVE")
+                         : s.duration_us == kNoTime || at == kNoTime ? std::string()
+                                                                     : "-" + clock_text(std::max<int64_t>(0, s.duration_us - at)));
     // The bar stays while paused, ended or failed, over a dialog and while scrubbing. Opening and
     // seeking do not hold it (the spinner shows those): with slow sources it stayed up for 20 s.
     // The countdown restarts when playback starts or resumes, not only on a key press (issue #44).
@@ -707,7 +741,7 @@ void PlayerScreen::update(Ui &ui, float dt) {
     const bool visible = keep || ui.now_ms() - last_input_ms_ < kControlsHideMs;
     progress_->set_active(visible);
     bar_->set_opacity(visible ? 1.0f : 0.0f);
-    subs_view_->set_bottom_margin(visible ? 0.34f : 0.07f);
+    subs_view_->set_bottom_margin(visible ? 0.44f : 0.07f);
 
     if (starter_hud_ && starter_hud_->visible()) {
         if (playback_start_ms_ > 0) {
@@ -718,35 +752,36 @@ void PlayerScreen::update(Ui &ui, float dt) {
                 const float fade = static_cast<float>(1.0 - (elapsed - 4000) / 1000.0);
                 starter_hud_->set_opacity(std::clamp(fade, 0.0f, 1.0f));
             } else {
-                const bool controls_shown = bar_->opacity() > 0.5f;
-                starter_hud_->set_opacity(controls_shown ? 0.9f : 0.0f);
+                starter_hud_->set_opacity(0.0f);
             }
         } else {
             starter_hud_->set_opacity(1.0f);
         }
+        if (visible) starter_hud_->set_opacity(0.0f);  // the panel shows the same tags
     }
+    update_up_next(ui);
 }
 
 void PlayerScreen::open_sources(Ui &ui) {
     auto d = std::make_unique<GlassDialog>("Sources", loading_ ? "Still loading links…" : std::string());
     Dialog *dlg = d.get();
-    auto &scroll = d->body().add<ScrollView>();
-    scroll.set_height(Dim::fixed(560));
-    auto &list = scroll.add<Column>(8);
+    auto &list = d->add_list();
     View *current = nullptr;
     for (size_t i : player::sort_links(links_, link_preferences())) {
         const auto &l = links_[i];
-        std::string text = link_label(l);
-        if (!player::playable(l)) text += "  ·  not supported (" + player::unsupported_reason(l) + ")";
-        else if (errored_.count(i)) text += "  ·  failed";
-        auto &b = list.add<PillButton>(text, i == current_ ? "check" : "", PillButton::Style::Glass, [this, dlg, i](Ui &u) {
+        std::string detail = l.source != l.name ? l.source : std::string();
+        if (!player::playable(l)) detail = "Not supported: " + player::unsupported_reason(l);
+        else if (errored_.count(i)) detail = "Did not play";
+        auto &b = list.add<SheetRow>(l.name.empty() ? l.source : l.name, detail, [this, dlg, i](Ui &u) {
             dlg->dismiss(u);
             if (player::playable(links_[i])) {
                 errored_.erase(i);
                 started_ = true;
                 play_link(u, i);
             }
-        }, 60);
+        });
+        for (const std::string &t : link_tags(l)) b.add_tag(t);
+        b.set_checked(i == current_);
         b.name = "sources." + std::to_string(i);
         if (i == current_) current = &b;
     }
@@ -758,39 +793,43 @@ void PlayerScreen::open_sources(Ui &ui) {
 void PlayerScreen::open_subtitles(Ui &ui) {
     auto d = std::make_unique<GlassDialog>("Subtitles");
     Dialog *dlg = d.get();
-    auto &scroll = d->body().add<ScrollView>();
-    scroll.set_height(Dim::fixed(560));
-    auto &list = scroll.add<Column>(8);
+    auto &list = d->add_list();
     const int embedded = controller_ ? controller_->subtitle_track() : -1;
-    list.add<PillButton>("Off", external_sub_ < 0 && embedded < 0 ? "check" : "", PillButton::Style::Glass, [this, dlg](Ui &u) {
+    list.add<SheetRow>("Off", "", [this, dlg](Ui &u) {
         external_sub_ = -1;
         if (controller_) controller_->set_subtitle_track(-1);
         dlg->dismiss(u);
-    }, 60);
+    }).set_checked(external_sub_ < 0 && embedded < 0);
     for (size_t i = 0; i < subtitles_.size(); i++) {
         const auto &sub = subtitles_[i];
-        list.add<PillButton>(sub.lang.empty() ? "Subtitle " + std::to_string(i + 1) : sub.lang,
-                             external_sub_ == static_cast<int>(i) ? "check" : "", PillButton::Style::Glass,
+        list.add<SheetRow>(sub.lang.empty() ? "Subtitle " + std::to_string(i + 1) : sub.lang, "From the source",
                              [this, dlg, i](Ui &u) {
                                  dlg->dismiss(u);
                                  select_external_subtitle(u, i);
-                             }, 60)
+                             })
+            .set_checked(external_sub_ == static_cast<int>(i))
             .name = "subs.file." + std::to_string(i);
     }
     for (const TrackInfo &t : tracks_) {
         if (t.type != TrackType::Subtitle || t.subtitle == SubtitleKind::None) continue;
         const int index = t.index;
-        list.add<PillButton>(track_name(t), external_sub_ < 0 && embedded == index ? "check" : "", PillButton::Style::Glass,
+        list.add<SheetRow>(track_name(t), "In the video",
                              [this, dlg, index](Ui &u) {
                                  external_sub_ = -1;
                                  if (controller_) controller_->set_subtitle_track(index);
                                  dlg->dismiss(u);
-                             }, 60)
+                             })
+            .set_checked(external_sub_ < 0 && embedded == index)
             .name = "subs.track." + std::to_string(index);
+    }
+    View *current = nullptr;
+    for (const auto &v : list.children()) {
+        if (static_cast<SheetRow *>(v.get())->checked()) current = v.get();
     }
     d->add_button("Sync", [this](Ui &u) { open_subtitle_delay(u); });
     d->add_button("Close");
     ui.show_dialog(std::move(d));
+    if (current) ui.focus(current);
 }
 
 void PlayerScreen::select_external_subtitle(Ui &ui, size_t index) {
@@ -898,9 +937,7 @@ void PlayerScreen::open_tracks(Ui &ui) {
     const PlaybackSnapshot snap = controller_->snapshot();
     auto d = std::make_unique<GlassDialog>("Tracks");
     Dialog *dlg = d.get();
-    auto &scroll = d->body().add<ScrollView>();
-    scroll.set_height(Dim::fixed(560));
-    auto &list = scroll.add<Column>(8);
+    auto &list = d->add_list();
     View *focus = nullptr;
     // Video: the stream's qualities. The TV's panel limits what is offered (as the automatic choice).
     const int cap = s_.device.uhd_panel == true ? 2160 : 1080;
@@ -908,42 +945,45 @@ void PlayerScreen::open_tracks(Ui &ui) {
     for (const VideoVariant &v : variants_) {
         if (v.height <= cap) shown.push_back(v);
     }
-    list.add<Label>("Video").set_muted(true);
+    list.add<Label>("Video").set_bold(true);
     if (shown.size() > 1) {
         const TrackInfo *playing = snap.info.best(TrackType::Video);
-        auto &autob = list.add<PillButton>(
-            !quality_.pinned() && playing && playing->height > 0 ? "Auto (" + std::to_string(playing->height) + "p)" : "Auto",
-            quality_.pinned() ? "" : "check", PillButton::Style::Glass, [this, dlg](Ui &u) {
+        auto &autob = list.add<SheetRow>(
+            "Auto", !quality_.pinned() && playing && playing->height > 0 ? "Now " + std::to_string(playing->height) + "p" : "",
+            [this, dlg](Ui &u) {
                 dlg->dismiss(u);
                 if (quality_.pinned()) set_quality(u, {});
-            }, 60);
+            });
+        autob.set_checked(!quality_.pinned());
         autob.name = "tracks.video.auto";
         if (!quality_.pinned()) focus = &autob;
         for (size_t i = 0; i < shown.size(); ++i) {
             const VideoVariant v = shown[i];
             const bool on = quality_.pinned() && quality_.height == v.height && quality_.bandwidth == v.bandwidth;
-            auto &b = list.add<PillButton>(variant_name(v), on ? "check" : "", PillButton::Style::Glass, [this, dlg, v](Ui &u) {
+            auto &b = list.add<SheetRow>(variant_name(v), "", [this, dlg, v](Ui &u) {
                 dlg->dismiss(u);
                 const player::PinnedQuality q{v.height, v.bandwidth};
                 if (q.height != quality_.height || q.bandwidth != quality_.bandwidth) set_quality(u, q);
-            }, 60);
+            });
+            b.set_checked(on);
             b.name = "tracks.video." + std::to_string(i);
             if (on) focus = &b;
         }
     } else {
-        list.add<Label>("This stream has one quality. Other qualities may be listed under Sources.").set_muted(true);
+        list.add<Label>("This stream has one quality. Other qualities may be listed under Sources.").set_muted(true).set_max_lines(3);
     }
-    list.add<Label>("Audio").set_muted(true);
+    list.add<Label>("Audio").set_bold(true).set_padding({0, 18, 0, 0});
     size_t count = 0;
     for (const TrackInfo &t : tracks_) {
         if (t.type != TrackType::Audio) continue;
         ++count;
         const int index = t.index;
-        auto &b = list.add<PillButton>(track_name(t), index == snap.audio_track ? "check" : "", PillButton::Style::Glass,
+        auto &b = list.add<SheetRow>(track_name(t), "",
                                        [this, dlg, index](Ui &u) {
                                            if (controller_) controller_->set_audio_track(index);
                                            dlg->dismiss(u);
-                                       }, 60);
+                                       });
+        b.set_checked(index == snap.audio_track);
         b.name = "tracks.audio." + std::to_string(count - 1);
         if (!focus) focus = &b;
     }
@@ -998,6 +1038,52 @@ void PlayerScreen::play_next(Ui &ui) {
     s_.router->replace_player(ui, t);
 }
 
+void PlayerScreen::show_up_next(Ui &ui) {
+    if (up_next_ != nullptr) return;
+    up_next_ = &add<Column>(24);
+    up_next_->set_align(Align::Start, Align::End);
+    up_next_->set_padding({64, 0, 0, 64});
+    up_next_->set_focus_scope(true, true);
+    auto &card = up_next_->add<Column>(24);
+    card.set_width(Dim::fixed(900));
+    card.set_background(theme::kGlass, 60);
+    card.set_padding(Insets::all(40));
+    up_next_text_ = &card.add<Label>("");
+    up_next_text_->set_color(theme::kTextSecondary);
+    card.add<Label>(target_.queue.front().name).set_bold(true).set_font_size(48).set_max_lines(2).set_width(Dim::fill());
+    auto &row = card.add<wnk::ui::Row>(18);
+    auto &now = row.add<PillButton>("Play now", "skip", PillButton::Style::Primary, [this](Ui &u) { play_next(u); }, theme::kPillH);
+    now.name = "player.upnext.play";
+    row.add<PillButton>("Cancel", "", PillButton::Style::Glass, [this](Ui &u) { hide_up_next(u); }, theme::kPillH).name = "player.upnext.cancel";
+    up_next_at_ms_ = ui.now_ms() + kUpNextMs;
+    ui.focus(&now);
+}
+
+void PlayerScreen::hide_up_next(Ui &ui) {
+    if (up_next_ == nullptr) return;
+    up_next_->set_visible(false);
+    remove_up_next_ = true;  // not while one of its buttons is being handled
+    show_controls();
+    ui.focus(pause_);
+}
+
+void PlayerScreen::update_up_next(Ui &ui) {
+    if (up_next_ == nullptr) return;
+    if (remove_up_next_) {
+        remove_up_next_ = false;
+        remove_child(up_next_);
+        up_next_ = nullptr;
+        return;
+    }
+    bar_->set_opacity(0.0f);  // the card takes its place
+    const double left = up_next_at_ms_ - ui.now_ms();
+    if (left <= 0) {
+        play_next(ui);
+        return;
+    }
+    up_next_text_->set_text("Next episode in " + std::to_string(static_cast<int>(std::ceil(left / 1000))) + " s");
+}
+
 void PlayerScreen::play_episode(Ui &ui, size_t index) {
     // GeneratorPlayer.loadThisEpisode: the player starts over with that episode.
     if (index >= target_.episodes.size()) return;
@@ -1016,20 +1102,19 @@ void PlayerScreen::play_episode(Ui &ui, size_t index) {
 void PlayerScreen::open_episodes(Ui &ui) {
     auto d = std::make_unique<GlassDialog>("Episodes");
     Dialog *dlg = d.get();
-    auto &scroll = d->body().add<ScrollView>();
-    scroll.set_width(Dim::fixed(GlassDialog::kContentWidth)).set_height(Dim::fixed(600));
-    auto &list = scroll.add<Column>(8);
+    auto &list = d->add_list();
     View *current = nullptr;
     for (size_t i = 0; i < target_.episodes.size(); i++) {
         const auto &e = target_.episodes[i];
         const auto p = s_.library->get().view_pos(target_.provider, e.data);
         const int pct = p && p->duration_ms > 0 ? static_cast<int>(library::visual_progress(*p) * 100) : 0;
-        // A long title ends in an ellipsis inside the panel; the progress after it stays whole.
-        auto &b = list.add<PillButton>(e.name, i == target_.index ? "play" : "", PillButton::Style::Glass, [this, dlg, i](Ui &u) {
+        const std::string detail = i == target_.index ? "Playing" : pct >= 95 ? "Watched" : pct > 0 ? std::to_string(pct) + " % watched" : "";
+        auto &b = list.add<SheetRow>(e.name, detail, [this, dlg, i](Ui &u) {
             dlg->dismiss(u);
             if (i != target_.index) play_episode(u, i);
-        }, 60);
-        if (pct > 0) b.set_suffix("  ·  " + std::to_string(pct) + " %");
+        });
+        if (i == target_.index) b.set_icon("play");
+        if (pct > 0 && pct < 95) b.set_progress(pct / 100.0f);
         b.name = "episodes." + std::to_string(i);
         if (i == target_.index) current = &b;
     }

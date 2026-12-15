@@ -195,17 +195,18 @@ add_executable(csweb-tv
         src/ui/screens/splash_screen.cpp
         src/ui/theme/theme.cpp
         src/ui/widgets/art.cpp
-        src/ui/widgets/episode_row.cpp
+        src/ui/widgets/cloud_hills.cpp
         src/ui/widgets/glass.cpp
         src/ui/widgets/glass_dialog.cpp
         src/ui/widgets/icons.cpp
-        src/ui/widgets/nav_bar.cpp
         src/ui/widgets/pill_button.cpp
         src/ui/widgets/pin_pad.cpp
+        src/ui/widgets/poster_card.cpp
         src/ui/widgets/profile_avatar.cpp
         src/ui/widgets/quality_badge.cpp
         src/ui/widgets/seek_bar.cpp
-        src/ui/widgets/top_bar.cpp
+        src/ui/widgets/sheet_row.cpp
+        src/ui/widgets/side_menu.cpp
         src/ui/widgets/type_chips.cpp)
 target_link_libraries(csweb-tv PRIVATE csweb_core csweb_player wnk_app wnk_media_ui)
 target_compile_definitions(csweb-tv PRIVATE CSWEB_VERSION="${CSWEB_VERSION}")
@@ -247,9 +248,11 @@ foreach (_f "notoemoji/NotoEmoji%5Bwght%5D.ttf|${_csweb_emoji}/NotoEmoji.ttf|de6
     endif ()
 endforeach ()
 set(_csweb_icons "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons")
+set(_csweb_app_font "${CMAKE_CURRENT_SOURCE_DIR}/assets/app-font")  # Gabarito, the app's own typeface
 set(_csweb_brand "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand")  # tools/make_brand.py
 add_custom_command(TARGET csweb-tv POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_csweb_fonts}" "$<TARGET_FILE_DIR:csweb-tv>/fonts"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_csweb_app_font}" "$<TARGET_FILE_DIR:csweb-tv>/app-font"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_csweb_icons}" "$<TARGET_FILE_DIR:csweb-tv>/icons"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_csweb_brand}" "$<TARGET_FILE_DIR:csweb-tv>/brand"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_csweb_emoji}" "$<TARGET_FILE_DIR:csweb-tv>/emoji-font"
@@ -258,7 +261,7 @@ add_custom_command(TARGET csweb-tv POST_BUILD
 
 set(_csweb_runtimes)
 set(_csweb_bundled_libs ${WNK_FFMPEG_RUNTIME_LIBS})
-set(_csweb_extra_dirs "${_csweb_fonts}" "${_csweb_icons}" "${_csweb_brand}" "${_csweb_emoji}" "${_csweb_math}")
+set(_csweb_extra_dirs "${_csweb_fonts}" "${_csweb_app_font}" "${_csweb_icons}" "${_csweb_brand}" "${_csweb_emoji}" "${_csweb_math}")
 if (CSWEB_RUNTIME_DOWNLOAD)
     # No runtime in the package: runtime-archive/ (above) holds the archives for the release.
     if (WNK_WEBOS AND _csweb_slim_armv7)

@@ -11,7 +11,7 @@ namespace csweb::ui {
 using namespace wnk::ui;
 
 namespace {
-constexpr float kGap = 10;
+constexpr float kGap = 14;
 }
 
 TypeChips::TypeChips(int columns, Handler on_change)
@@ -61,7 +61,7 @@ void TypeChips::set(const std::vector<runtime::Provider> &providers, const std::
                 if (on_change_) on_change_(ui, selected_);
                 return;
             }
-        }, 52);
+        }, 72);
         b.name = "chip." + label;
     }
     refresh();

@@ -24,7 +24,9 @@ int main(int argc, char **argv) {
     config.worker_threads = 4;
     // Characters in provider names and row titles that the TV's fonts lack (CMakeLists.txt): symbols
     // (Noto Emoji) and the Mathematical Sans-Serif Bold letters some providers write names in (Noto Sans Math).
-    config.fallback_fonts = {"emoji-font/NotoEmoji.ttf", "math-font/NotoSansMath-Regular.ttf"};
+    config.font_regular = "app-font/Gabarito-Medium.ttf";
+    config.font_bold = "app-font/Gabarito-Bold.ttf";
+    config.fallback_fonts = {"fonts/AtkinsonHyperlegible-Regular.ttf", "emoji-font/NotoEmoji.ttf", "math-font/NotoSansMath-Regular.ttf"};
     config.http = true;
     config.storage = true;
     config.theme = csweb::ui::theme::make_kit_theme();

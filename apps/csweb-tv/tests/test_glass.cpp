@@ -3,7 +3,12 @@
 #define WNK_TEST_MAIN
 #include "wnk_test.hpp"
 
+#include "ui/theme/theme.hpp"
 #include "ui/widgets/glass.hpp"
+
+#include <vector>
+
+#include <cmath>
 
 using namespace csweb::ui;
 
@@ -120,4 +125,28 @@ TEST("fade_bottom: a soft lower edge instead of a line") {
     CHECK_EQ(upper, top);
     CHECK(mid < top && mid > low);  // then it eases out
     CHECK(low < 5);                 // to nothing at the bottom
+}
+
+TEST("artwork_tone: the artwork's strongest hue, dark enough for white text") {
+    auto luminance = [](const wnk::render::Color &c) {
+        auto l = [](float v) { return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); };
+        return 0.2126f * l(c.r) + 0.7152f * l(c.g) + 0.0722f * l(c.b);
+    };
+    auto contrast = [&](const wnk::render::Color &c) { return 1.05f / (luminance(c) + 0.05f); };
+    // Three parts bright yellow, one part teal: yellow wins, darkened.
+    std::vector<uint8_t> px;
+    for (int i = 0; i < 64; i++) {
+        const bool teal = i % 4 == 0;
+        px.insert(px.end(), {static_cast<uint8_t>(teal ? 20 : 250), static_cast<uint8_t>(teal ? 140 : 210),
+                             static_cast<uint8_t>(teal ? 140 : 40), 255});
+    }
+    const auto tone = glass::artwork_tone(px);
+    CHECK(tone.r > tone.b * 2);
+    CHECK(contrast(tone) >= 7.0f);
+    CHECK(contrast(glass::lighter_tone(tone)) >= 4.5f);
+    CHECK(luminance(glass::lighter_tone(tone)) > luminance(tone));
+    // Black and white artwork has no colour of its own: the app's ground.
+    const std::vector<uint8_t> grey = {200, 200, 200, 255, 40, 40, 40, 255};
+    CHECK_EQ(glass::artwork_tone(grey).r, csweb::ui::theme::kBackground.r);
+    CHECK_EQ(glass::artwork_tone({}).b, csweb::ui::theme::kBackground.b);
 }

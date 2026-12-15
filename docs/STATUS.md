@@ -15,6 +15,18 @@ Phase: 5/6 (TV UI and playback) in progress; the app `apps/csweb-tv` (org.csweb.
 and on the TV.
 Runtime feasibility: **PASS** (scoped; see docs/FEASIBILITY_DECISION.md)
 
+## Redesign (2026-12-16)
+The whole interface was redrawn to the approved mockups (docs/design/redesign/, dark theme): side menu,
+Gabarito in larger sizes, artwork filling the hero in its own colour, yellow accent, white focus, side
+panels instead of centred dialogs, floating player controls and an up-next card, dark cloud hills on the
+start, setup and profile screens. The flows are unchanged.
+- Arrows: only Left opens the side menu; Up and Down stay in their column in Settings; Home's source button
+  is reached with Up from the hero's buttons.
+- Kit a487bdc. Host: ctest 144/144, `python3 -m unittest discover -s tests` 31 run, 1 skipped.
+  `webos-release` csweb-tv-ipk builds, check-package passed (99.1 MB).
+- Screens: evidence/app-host/20261216-redesign/ (host build, test plugin).
+- Not yet run on a TV: smoothness of the hero's fade and of the side panels is unmeasured there.
+
 ## Completed work
 - Phases 0-1: audits, TV probe, runtime evaluation, Android compat layer + csloader, plugin resources and
   settings dialogs, relocatable runtime, on-TV plugin execution, long-lived runtime service, AOT runtime.

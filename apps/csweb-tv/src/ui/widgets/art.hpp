@@ -32,6 +32,38 @@ class Backdrop : public wnk::ui::View {
     glass::BlurSource blur_;
 };
 
+// The top of Home and the details pages: wide artwork at the right, from edge to edge, fading at the
+// left into a ground of the artwork's own colour (glass::artwork_tone) where the title sits. A title
+// with only a poster gets the same ground with the poster standing at the right.
+class HeroArt : public wnk::ui::View {
+ public:
+    HeroArt();
+    void set_art(const std::string &background_url, const std::string &poster_url);
+    wnk::render::Color tone() const { return shown_; }
+
+ protected:
+    void layout_content(wnk::ui::Ui &ui, const wnk::Rect &content) override;
+    void update(wnk::ui::Ui &ui, float dt) override;
+    void draw(wnk::ui::Ui &ui) override;
+    void draw_over(wnk::ui::Ui &ui) override;
+
+ private:
+    wnk::ui::ImageView *image_;
+    glass::BlurSource blur_;
+    bool poster_ = false;
+    wnk::render::Color shown_;  // moves towards the new artwork's colour
+};
+
+// Rounds the corners of a picture just drawn in `r`: the renderer has no rounded clip, so the corners
+// are painted over in the `ground` colour around it (which must be solid).
+void round_corners(wnk::ui::Ui &ui, const wnk::Rect &r, float radius, wnk::render::Color ground);
+
+// `c` from solid at the left of `r` to clear at its right, smoothly (one stretched texture).
+void draw_fade(wnk::ui::Ui &ui, const wnk::Rect &r, wnk::render::Color c);
+
+// Between two colours, t 0..1.
+wnk::render::Color mix(wnk::render::Color a, wnk::render::Color b, float t);
+
 // Fills `r` with `steps` bands from alpha a0 to a1 along x (horizontal) or y.
 void draw_ramp(wnk::ui::Ui &ui, const wnk::Rect &r, wnk::render::Color c, float a0, float a1, bool horizontal, int steps = 24);
 

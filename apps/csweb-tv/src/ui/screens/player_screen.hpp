@@ -88,8 +88,13 @@ class PlayerScreen : public wnk::ui::Screen {
     int64_t seek_us(bool controls_hidden) const;
     void save_position();
     void play_next(wnk::ui::Ui &ui);
+    // After an episode, with autoplay on: the next one's name and a countdown, Play now or Cancel.
+    void show_up_next(wnk::ui::Ui &ui);
+    void hide_up_next(wnk::ui::Ui &ui);
+    void update_up_next(wnk::ui::Ui &ui);  // last in update(): may replace this screen
     void play_episode(wnk::ui::Ui &ui, size_t index);
     void open_episodes(wnk::ui::Ui &ui);
+    static std::vector<std::string> link_tags(const runtime::Link &l);
     std::string link_label(const runtime::Link &l) const;
     player::LinkPreferences link_preferences() const;
     void populate_quality_badges(const runtime::Link &link, const wnk::media::PlaybackSnapshot *snap = nullptr);
@@ -139,6 +144,11 @@ class PlayerScreen : public wnk::ui::Screen {
     // Controls
     wnk::media::SubtitleView *subs_view_ = nullptr;
     wnk::ui::Column *bar_ = nullptr;
+    wnk::ui::Label *time_left_ = nullptr;
+    wnk::ui::Column *up_next_ = nullptr;
+    wnk::ui::Label *up_next_text_ = nullptr;
+    double up_next_at_ms_ = 0;
+    bool remove_up_next_ = false;
     wnk::ui::Label *title_ = nullptr, *status_ = nullptr, *time_ = nullptr, *source_ = nullptr;
     wnk::ui::Row *bar_badge_row_ = nullptr;
     SeekBar *progress_ = nullptr;

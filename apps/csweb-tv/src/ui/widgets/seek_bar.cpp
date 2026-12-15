@@ -13,9 +13,9 @@ using namespace wnk::ui;
 using player::Scrub;
 
 namespace {
-constexpr float kHeight = 28;  // room for the knob
-constexpr float kTrack = 8;
-constexpr float kKnob = 24;    // CloudStream's scrubber_enabled_size
+constexpr float kHeight = 44;  // room for the knob
+constexpr float kTrack = 16;
+constexpr float kKnob = 30;    // larger when focused
 }  // namespace
 
 SeekBar::SeekBar(SeekFn on_seek, ScrubFn on_scrub) : on_seek_(std::move(on_seek)), on_scrub_(std::move(on_scrub)) {
@@ -73,16 +73,14 @@ void SeekBar::draw(Ui &ui) {
     auto &r = ui.renderer();
     const wnk::Rect f = frame();
     const wnk::Rect track{f.x, f.y + (f.h - kTrack) * 0.5f, f.w, kTrack};
-    r.fill_rect(track, ui.fade(theme::kSurfaceRaised), kTrack * 0.5f);
+    r.fill_rect(track, ui.fade(theme::kTrack), kTrack * 0.5f);
     const int64_t at = shown_position();
     const float frac = duration_us_ > 0 && at != Scrub::kNone
                            ? std::clamp(static_cast<float>(at) / static_cast<float>(duration_us_), 0.0f, 1.0f)
                            : 0.0f;
     if (frac > 0) r.fill_rect({track.x, track.y, std::max(kTrack, track.w * frac), kTrack}, ui.fade(theme::kAccent), kTrack * 0.5f);
-    if (ui.is_focused(this)) {
-        const float cx = track.x + track.w * frac;
-        r.fill_rect({cx - kKnob * 0.5f, f.y + (f.h - kKnob) * 0.5f, kKnob, kKnob}, ui.fade(theme::kFocusFill), kKnob * 0.5f);
-    }
+    const float knob = ui.is_focused(this) ? 44 : kKnob, cx = track.x + track.w * frac;
+    r.fill_rect({cx - knob * 0.5f, f.y + (f.h - knob) * 0.5f, knob, knob}, ui.fade(theme::kFocusFill), knob * 0.5f);
 }
 
 }  // namespace csweb::ui

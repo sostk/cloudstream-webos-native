@@ -21,6 +21,7 @@ void Router::open_tab(wnk::ui::Ui &ui, Tab tab) {
         case Tab::Home: break;
         case Tab::Search: nav_.push(ui, std::make_unique<ui::SearchScreen>(s_)); break;
         case Tab::Library: nav_.push(ui, std::make_unique<ui::LibraryScreen>(s_)); break;
+        case Tab::Extensions: nav_.push(ui, std::make_unique<ui::ExtensionsScreen>(s_)); break;
         case Tab::Settings: nav_.push(ui, std::make_unique<ui::SettingsScreen>(s_)); break;
     }
 }

@@ -5,7 +5,8 @@
 #include "settings/preferences.hpp"
 #include "ui/theme/theme.hpp"
 #include "ui/widgets/pill_button.hpp"
-#include "ui/widgets/top_bar.hpp"
+#include "ui/widgets/poster_card.hpp"
+#include "ui/widgets/side_menu.hpp"
 #include "ui/widgets/type_chips.hpp"
 #include "wnk/log.hpp"
 
@@ -20,17 +21,21 @@ constexpr const char *kHistoryKey = settings::kSearchHistory;
 constexpr size_t kHistoryMax = 10;
 constexpr size_t kHistoryShown = 6;
 constexpr const char *kCat = "csweb";
-const wnk::Size kCell{theme::kPosterW, theme::kPosterH + 56};
+constexpr wnk::Size kCell = PosterCard::cell(theme::kPosterW, theme::kPosterH);
 
 bool blank(const std::string &s) { return s.find_first_not_of(" \t\r\n") == std::string::npos; }
 }  // namespace
 
-SearchScreen::SearchScreen(app::Services &s) : Screen("Search"), s_(s) {
+SearchScreen::SearchScreen(app::Services &s) : MenuScreen("Search"), s_(s) {
     name = "search";
     auto &scroll = add<ScrollView>();
     scroll.margin = 160;
-    auto &content = scroll.add<Column>(22);
-    content.set_padding({theme::kSafeX, 150, theme::kSafeX, 60});
+    auto &page = scroll.add<Column>(22);
+    page.set_width(Dim::fill());
+    page.set_padding({theme::kContentX - kRowLead, 56, 0, 60});
+    auto &content = page.add<Column>(22);
+    content.set_padding({kRowLead, 0, 0, 0});
+    content.add<Label>("Search", TextRole::Title).set_font_size(theme::kDisplay).set_bold(true);
     content.set_width(Dim::fill());
 
     // The search bar across the screen (issue #26: it felt small in a side column).
@@ -39,60 +44,61 @@ SearchScreen::SearchScreen(app::Services &s) : Screen("Search"), s_(s) {
     field_->name = "search.field";
     field_->set_max_length(120);
     field_->set_width(Dim::fixed(1180));
-    field_->set_padding({28, 22, 28, 22});
+    field_->set_padding({34, 24, 34, 24});
     field_->set_on_change([this](Ui &ui, const std::string &text) { text_changed(ui, text); });
     field_->set_on_submit([this](Ui &ui, const std::string &q) { search(ui, q); });
     // Issue #22: closing LG's keyboard with Back keeps the text without searching, so the search
     // must also be reachable without the keyboard's Enter.
     auto &go = bar.add<PillButton>("Search", "search", PillButton::Style::Primary,
-                                   [this](Ui &ui) { search(ui, field_->text()); }, 76);
+                                   [this](Ui &ui) { search(ui, field_->text()); }, theme::kPillH);
     go.name = "search.go";
     status_ = &content.add<Label>("");
     status_->set_muted(true).set_max_lines(2);
     status_->set_font_size(theme::kLabel);
     status_->set_visible(false);
 
-    chips_ = &content.add<TypeChips>(3, [this](Ui &ui, const std::set<std::string> &types) {
+    chips_ = &content.add<TypeChips>(0, [this](Ui &ui, const std::set<std::string> &types) {
         settings::put_set(*s_.settings, settings::kSearchTypes, types);
         if (!query_.empty()) search(ui, query_);
     });
-    chips_->set_width(Dim::fixed(780));  // three columns of chips, not spread across the screen
+    chips_->set_width(Dim::fixed(1560));
     refresh_chips();
     plugins_sub_ = s_.plugins_changed.subscribe([this] { refresh_chips(); });
 
     // Suggestions while typing (SearchSuggestionAdapter): select one to search it, Edit to put it in
     // the box, and a footer button to clear them.
     suggest_box_ = &content.add<Column>(12);
-    suggest_box_->add<Label>("Suggestions", TextRole::Small).set_muted(true);
+    suggest_box_->add<Label>("Suggestions", TextRole::Small).set_font_size(theme::kLabel).set_bold(true);
     suggestions_ = &suggest_box_->add<Column>(10);
     auto &clear_suggest = suggest_box_->add<PillButton>("Clear suggestions", "trash", PillButton::Style::Glass,
                                                         [this](Ui &ui) {
                                                             clear_suggestions();
                                                             ui.focus(field_);
-                                                        }, 52);
+                                                        }, 72);
     clear_suggest.name = "search.suggestions.clear";
     suggest_box_->set_visible(false);
 
     // Recent searches while the box is empty (SearchFragment: history only for a blank query).
     history_box_ = &content.add<Column>(12);
     auto &head = history_box_->add<wnk::ui::Row>(14);
-    head.add<Label>("Recent searches", TextRole::Small).set_muted(true);
+    head.add<Label>("Recent searches", TextRole::Small).set_font_size(theme::kLabel).set_bold(true).set_align(Align::Start, Align::Center);
     auto &clear = head.add<PillButton>("Clear", "trash", PillButton::Style::Glass,
-                                       [this](Ui &ui) { clear_history(ui); }, 48);
+                                       [this](Ui &ui) { clear_history(ui); }, 64);
     clear.name = "search.history.clear";
     history_ = &history_box_->add<wnk::ui::Row>(12);
     show_history();
 
-    results_ = &content.add<Column>(22);
+    results_ = &page.add<Column>(8);
     results_->set_width(Dim::fill());
     hint_ = &results_->add<Label>("Results from every installed source appear here, grouped by source.");
+    hint_->set_padding({kRowLead, 0, 60, 0});
     hint_->set_muted(true).set_max_lines(2);
 
-    add<TopBar>(*s_.router, app::Router::Tab::Search).follow(&scroll);
+    add_menu(*s_.router, SideMenu::Item::Search);
 }
 
 void SearchScreen::on_show(Ui &ui) {
-    Screen::on_show(ui);
+    MenuScreen::on_show(ui);
     if (shown_) {  // the filters or the history may have changed in Settings
         refresh_chips();
         show_history();
@@ -148,7 +154,7 @@ void SearchScreen::text_changed(Ui &ui, const std::string &text) {
 }
 
 void SearchScreen::update(Ui &ui, float dt) {
-    Screen::update(ui, dt);
+    MenuScreen::update(ui, dt);
     if (suggest_due_ms_ > 0 && ui.now_ms() >= suggest_due_ms_) {
         suggest_due_ms_ = 0;
         fetch_suggestions(suggest_text_);
@@ -195,7 +201,7 @@ void SearchScreen::show_suggestions(const std::vector<std::string> &titles) {
             // SEARCH_SUGGESTION_CLICK: the title becomes the query and is searched.
             field_->set_text(title);
             search(ui, title);
-        }, 56);
+        }, 68);
         pick.name = "search.suggestion." + std::to_string(i);
         // One column of suggestions with Edit beside it: Down from the chips lands on a suggestion.
         pick.set_width(Dim::fixed(900));
@@ -205,7 +211,7 @@ void SearchScreen::show_suggestions(const std::vector<std::string> &titles) {
             ui.focus(field_);
             suggest_text_ = title;
             suggest_due_ms_ = ui.now_ms() + search::kSuggestDebounceMs;
-        }, 56);
+        }, 68);
         fill.accessible_label = "Put " + title + " in the search box";
         fill.name = "search.suggestion.fill." + std::to_string(i);
     }
@@ -236,7 +242,7 @@ void SearchScreen::show_history() {
         history_->add<PillButton>(query, "replay", PillButton::Style::Glass, [this, query](Ui &ui) {
             field_->set_text(query);
             search(ui, query);
-        }, 56);
+        }, 68);
     }
 }
 
@@ -266,7 +272,7 @@ void SearchScreen::update_status() {
     } else if (results == 0) {
         text = "Nothing found for “" + query_ + "”.";
     } else {
-        text = std::to_string(results) + " results from " + std::to_string(groups_.size()) + " of " +
+        text = std::to_string(results) + (results == 1 ? " result from " : " results from ") + std::to_string(groups_.size()) + " of " +
                std::to_string(asked_) + (asked_ == 1 ? " source." : " sources.");
     }
     if (!failed_.empty()) {
@@ -343,16 +349,13 @@ void SearchScreen::search(Ui &, const std::string &raw) {
                     auto g = std::make_unique<Group>();
                     g->provider = provider;
                     g->items = std::move(*items);
-                    g->title = &results_->add<Label>(provider + "   " + std::to_string(g->items.size()) + " results");
-                    g->title->set_bold(true).set_font_size(theme::kHeadline);
-                    g->rail = &results_->add<CollectionView>(Axis::Horizontal, 1, kCell, 24);
-                    g->rail->set_width(Dim::fill()).set_height(Dim::fixed(kCell.h + 40));
+                    g->title = &results_->add<Label>(provider + "   " + std::to_string(g->items.size()) + (g->items.size() == 1 ? " result" : " results"));
+                    g->title->set_bold(true).set_font_size(theme::kHeadline).set_padding({kRowLead, 10, 0, 0});
+                    g->rail = &add_card_row(*results_, kCell);
                     Group *raw = g.get();
                     g->rail->set_items(raw->items.size(), [raw](Ui &, size_t i) {
                         const auto &it = raw->items[i];
-                        auto card = std::make_unique<Card>(it.name, it.poster_url, it.year > 0 ? std::to_string(it.year) : std::string());
-                        card->image_aspect = 1.5f;
-                        return card;
+                        return std::make_unique<PosterCard>(it.name, it.poster_url, it.year > 0 ? std::to_string(it.year) : std::string());
                     });
                     g->rail->on_activate = [this, raw](Ui &ui, size_t i) {
                         if (i < raw->items.size()) s_.router->open_details(ui, raw->provider, raw->items[i]);

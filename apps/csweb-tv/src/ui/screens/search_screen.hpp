@@ -11,6 +11,7 @@
 // searches while the box is empty, and the results below, scrolling with the rest.
 #pragma once
 
+#include "ui/widgets/side_menu.hpp"
 #include "app/router.hpp"
 #include "runtime/runtime_types.hpp"
 #include "search/suggestions.hpp"
@@ -27,7 +28,7 @@ namespace csweb::ui {
 
 class TypeChips;
 
-class SearchScreen : public wnk::ui::Screen {
+class SearchScreen : public MenuScreen {
  public:
     explicit SearchScreen(app::Services &s);
     ~SearchScreen() override;

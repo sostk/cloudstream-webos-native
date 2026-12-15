@@ -5,14 +5,17 @@
 #include "ui/theme/theme.hpp"
 #include "ui/widgets/glass_dialog.hpp"
 #include "ui/widgets/pill_button.hpp"
-#include "ui/widgets/top_bar.hpp"
+#include "ui/widgets/poster_card.hpp"
+#include "ui/widgets/sheet_row.hpp"
+#include "ui/widgets/side_menu.hpp"
 
 namespace csweb::ui {
 
 using namespace wnk::ui;
 
 namespace {
-constexpr int kColumns = 6;
+constexpr int kColumns = 5;
+constexpr wnk::Size kCell = PosterCard::cell(282, 400);
 std::vector<std::string> tab_titles(const library::Library &lib) {
     std::vector<std::string> out;
     for (library::WatchType t : library::watch_types()) {
@@ -23,24 +26,37 @@ std::vector<std::string> tab_titles(const library::Library &lib) {
 }
 }  // namespace
 
-LibraryScreen::LibraryScreen(app::Services &s) : Screen("Library"), s_(s) {
+LibraryScreen::LibraryScreen(app::Services &s) : MenuScreen("Library"), s_(s) {
     name = "library";
-    auto &col = add<Column>(24);
-    col.set_padding({theme::kSafeX, 170, theme::kSafeX, 40});
+    auto &col = add<Column>(16);
+    col.set_padding({theme::kContentX - kRowLead, 56, 0, 0});
     col.set_width(Dim::fill()).set_height(Dim::fill());
     auto &head = col.add<wnk::ui::Row>(24);
-    head.set_width(Dim::fill());
-    tabs_ = &head.add<Tabs>(tab_titles(s_.library->get()), 0, [this](Ui &, int i) {
-        tab_ = i;
-        rebuild();
-    });
-    tabs_->set_focus_scope();
-    tabs_->set_width(Dim::fill());
-    sort_ = &head.add<PillButton>("", "more", PillButton::Style::Glass, [this](Ui &ui) { choose_sorting(ui); }, 56);
+    head.set_width(Dim::fill()).set_padding({kRowLead, 0, 56, 0});
+    auto &title = head.add<Label>("Library", TextRole::Title);
+    title.set_font_size(theme::kDisplay).set_bold(true).set_width(Dim::fill());
+    sort_ = &head.add<PillButton>("", "more", PillButton::Style::Glass, [this](Ui &ui) { choose_sorting(ui); }, 76);
     sort_->name = "library.sort";
+    sort_->set_align(Align::End, Align::Center);
+    auto &strip = col.add<ScrollView>(Axis::Horizontal);
+    strip.set_width(Dim::fill());
+    strip.set_padding({kRowLead - 8, 8, 0, 8});
+    strip.margin = 120;
+    tabs_ = &strip.add<wnk::ui::Row>(14);
+    tabs_->set_focus_scope();
+    tabs_->set_padding({8, 0, 8, 0});
+    const auto titles = tab_titles(s_.library->get());
+    for (size_t i = 0; i < titles.size(); i++) {
+        auto &b = tabs_->add<PillButton>(titles[i], "", PillButton::Style::Glass, [this, i](Ui &) {
+            tab_ = static_cast<int>(i);
+            rebuild();
+        }, 72);
+        b.name = "library.tab." + std::to_string(i);
+    }
     empty_ = &col.add<Label>("");
-    empty_->set_muted(true).set_max_lines(2);
-    grid_ = &col.add<CollectionView>(Axis::Vertical, kColumns, wnk::Size{theme::kPosterW, theme::kPosterH + 56}, 28);
+    empty_->set_max_lines(2).set_padding({kRowLead, 20, 0, 0});
+    grid_ = &col.add<CollectionView>(Axis::Vertical, kColumns, kCell, PosterCard::kSpacing);
+    grid_->set_content_padding({PosterCard::kEdge, PosterCard::kEdge, PosterCard::kEdge, 50});
     grid_->set_width(Dim::fill()).set_height(Dim::fill());
     grid_->name = "library.grid";
     grid_->on_activate = [this](Ui &ui, size_t i) {
@@ -55,13 +71,13 @@ LibraryScreen::LibraryScreen(app::Services &s) : Screen("Library"), s_(s) {
         item.year = sh.year;
         s_.router->open_details(ui, sh.provider, item);
     };
-    add<TopBar>(*s_.router, app::Router::Tab::Library);
+    add_menu(*s_.router, SideMenu::Item::Library);
     sub_ = s_.library->changed.subscribe([this] { rebuild(); });
     rebuild();
 }
 
 void LibraryScreen::on_show(Ui &ui) {
-    Screen::on_show(ui);
+    MenuScreen::on_show(ui);
     if (!shown_once_) ui.focus_within(tabs_);
     shown_once_ = true;
 }
@@ -69,8 +85,10 @@ void LibraryScreen::on_show(Ui &ui) {
 void LibraryScreen::rebuild() {
     const auto &lib = s_.library->get();
     const auto titles = tab_titles(lib);
-    for (size_t i = 0; i < titles.size() && i < tabs_->count(); i++) {
-        if (auto *b = dynamic_cast<Button *>(&tabs_->tab(i))) b->set_text(titles[i]);
+    for (size_t i = 0; i < titles.size() && i < tabs_->children().size(); i++) {
+        auto *b = static_cast<PillButton *>(tabs_->children()[i].get());
+        b->set_text(titles[i]);
+        b->set_selected(static_cast<int>(i) == tab_);
     }
     const library::WatchType type = library::watch_types()[static_cast<size_t>(tab_)];
     shown_ = lib.bookmarks(type);
@@ -83,7 +101,7 @@ void LibraryScreen::rebuild() {
     empty_->set_visible(shown_.empty());
     grid_->set_items(shown_.size(), [this](Ui &, size_t i) {
         const auto &sh = shown_[i].show;
-        return std::make_unique<Card>(sh.name, sh.poster_url, sh.provider);
+        return std::make_unique<PosterCard>(sh.name, sh.poster_url, sh.provider, 400.0f / 282.0f);
     });
 }
 
@@ -100,12 +118,13 @@ void LibraryScreen::choose_sorting(Ui &ui) {
     Dialog *dlg = d.get();
     View *current = nullptr;
     for (library::ListSorting m : library::local_sortings()) {
-        auto &b = d->body().add<PillButton>(library::sorting_label(m), m == sorting() ? "check" : "", PillButton::Style::Glass,
+        auto &b = d->body().add<SheetRow>(library::sorting_label(m), "",
                                             [this, dlg, m](Ui &u) {
                                                 s_.settings->set(settings::kLibrarySorting, static_cast<int>(m));
                                                 dlg->dismiss(u);
                                                 rebuild();
-                                            }, 60);
+                                            });
+        b.set_checked(m == sorting());
         b.name = "library.sort." + std::to_string(static_cast<int>(m));
         if (m == sorting()) current = &b;
     }

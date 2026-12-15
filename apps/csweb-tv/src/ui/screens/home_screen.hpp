@@ -12,6 +12,7 @@
 //     an episode to resume, most recent first; choosing one opens it and resumes.
 #pragma once
 
+#include "ui/widgets/side_menu.hpp"
 #include "app/router.hpp"
 #include "runtime/runtime_types.hpp"
 
@@ -25,11 +26,10 @@
 
 namespace csweb::ui {
 
-class Backdrop;
+class HeroArt;
 class PillButton;
-class TopBar;
 
-class HomeScreen : public wnk::ui::Screen {
+class HomeScreen : public MenuScreen {
  public:
     explicit HomeScreen(app::Services &s);
     ~HomeScreen() override;
@@ -37,6 +37,7 @@ class HomeScreen : public wnk::ui::Screen {
 
  protected:
     void update(wnk::ui::Ui &ui, float dt) override;
+    bool on_action(wnk::ui::Ui &ui, const wnk::input::ActionEvent &e) override;
 
  private:
     struct Row {
@@ -80,8 +81,8 @@ class HomeScreen : public wnk::ui::Screen {
     mutable std::mt19937 rng_{std::random_device{}()};
 
     wnk::ui::View *banner_ = nullptr;  // the featured title: artwork with hero_ over it
-    Backdrop *backdrop_ = nullptr;
-    TopBar *top_ = nullptr;
+    HeroArt *art_ = nullptr;
+
     bool shown_ = false;
     double requested_ms_ = 0;      // when the current source's rows were asked for
     bool first_row_logged_ = false;
@@ -89,7 +90,7 @@ class HomeScreen : public wnk::ui::Screen {
     wnk::ui::Label *clock_ = nullptr;
     wnk::ui::Column *content_ = nullptr;
     wnk::ui::Column *hero_ = nullptr;
-    wnk::ui::Label *hero_kicker_ = nullptr, *hero_title_ = nullptr, *hero_meta_ = nullptr, *hero_plot_ = nullptr;
+    wnk::ui::Label *hero_title_ = nullptr, *hero_meta_ = nullptr;
     PillButton *hero_play_ = nullptr, *hero_info_ = nullptr;
     runtime::SearchResult hero_item_;
     wnk::ui::Column *state_ = nullptr;

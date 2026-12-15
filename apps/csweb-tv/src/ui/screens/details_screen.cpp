@@ -5,9 +5,10 @@
 #include "settings/preferences.hpp"
 #include "ui/theme/theme.hpp"
 #include "ui/widgets/art.hpp"
-#include "ui/widgets/episode_row.hpp"
 #include "ui/widgets/glass_dialog.hpp"
 #include "ui/widgets/pill_button.hpp"
+#include "ui/widgets/poster_card.hpp"
+#include "ui/widgets/sheet_row.hpp"
 
 #include "wnk/ui/forms.hpp"
 
@@ -27,43 +28,57 @@ bool present(const std::string &s) { return !s.empty() && s != "null"; }
 // ---- screen -------------------------------------------------------------------------------------------
 
 namespace {
-constexpr float kActionH = 84;  // Play, Resume and the library button (issue #26: 72 read small on a TV)
+constexpr float kActionH = theme::kPillH;  // Play, Resume and the library button (issue #26: 72 read small on a TV)
+constexpr float kHeroH = 600;
+constexpr float kStillW = 400, kStillH = 208;
+constexpr wnk::Size kEpisodeCell = PosterCard::cell(kStillW, kStillH);
+constexpr wnk::Size kPosterCell = PosterCard::cell(theme::kPosterW, theme::kPosterH);
+constexpr wnk::Size kCastCell = PosterCard::cell(190, 190);
+
+Label &row_title(View &to, const std::string &text) {
+    auto &l = to.add<Label>(text);
+    l.set_bold(true).set_font_size(theme::kHeadline).set_padding({kRowLead, 14, 0, 0});
+    l.set_visible(false);
+    return l;
+}
 }  // namespace
 
 DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::SearchResult item, bool resume)
     : Screen(item.name), s_(s), provider_(std::move(provider)), item_(std::move(item)), resume_on_load_(resume) {
     name = "details";
-    backdrop_ = &add<Backdrop>(item_.poster_url);
-    backdrop_->set_width(Dim::fill()).set_height(Dim::fixed(1080));
-    backdrop_->bottom_extent = 0.6f;
-
     auto &scroll = add<ScrollView>();
-    scroll.margin = 200;
-    content_ = &scroll.add<Column>(22);
-    content_->set_padding({theme::kSafeX, 200, theme::kSafeX, 80});
+    scroll.margin = 120;
+    auto &page = scroll.add<Column>(0);
+    page.set_width(Dim::fill());
 
-    auto &head = content_->add<Column>(16);
-    head.set_width(Dim::fixed(1000));
-    auto &kicker = head.add<Label>(provider_, TextRole::Small);
-    kicker.set_bold(true).set_color(theme::kAccent).set_font_size(theme::kCaption);
+    // The title over its artwork, from edge to edge, as Home's featured title.
+    auto &hero = page.add<View>();
+    hero.set_width(Dim::fill()).set_height(Dim::fixed(kHeroH));
+    art_ = &hero.add<HeroArt>();
+    art_->set_width(Dim::fill()).set_height(Dim::fill());
+    art_->set_art({}, item_.poster_url);
+    auto &head = hero.add<Column>(14);
+    head.set_width(Dim::fixed(theme::kSafeX + 900)).set_height(Dim::fill());
+    head.set_padding({theme::kSafeX, 0, 0, 0});
+    head.set_align(Align::Start, Align::Center);
+    head.set_justify(Align::Center);
     title_ = &head.add<Label>(item_.name, TextRole::Title);
-    title_->set_font_size(theme::kDisplay).set_bold(true).set_max_lines(2);
+    title_->set_font_size(88).set_bold(true).set_max_lines(2);
     meta_ = &head.add<Label>("");
-    meta_->set_color(theme::kTextSecondary);
-    tags_ = &head.add<Label>("", TextRole::Small);
-    tags_->set_color(theme::kAccent).set_max_lines(1);
+    meta_->set_font_size(32);
+    tags_ = &head.add<Label>("");
+    tags_->set_font_size(theme::kCaption).set_color(theme::kTextSecondary).set_max_lines(1).set_width(Dim::fixed(780));
     plot_ = &head.add<Label>("");
-    plot_->set_color(theme::kTextSecondary).set_font_size(theme::kLabel).set_max_lines(4);
+    plot_->set_font_size(theme::kLabel).set_max_lines(3).set_width(Dim::fixed(780));
     // Notes and errors only; while loading, the button row says so (issue #26: a small "Loading…"
     // above a lone bookmark button looked out of place).
     status_ = &head.add<Label>("");
-    status_->set_color(theme::kTextSecondary).set_font_size(theme::kBody).set_max_lines(3);
+    status_->set_font_size(theme::kBody).set_max_lines(3).set_width(Dim::fixed(780));
     status_->set_visible(false);
 
-    auto &buttons = content_->add<wnk::ui::Row>(20);
-    buttons.set_padding({0, 10, 0, 10});
+    auto &buttons = head.add<wnk::ui::Row>(20);
+    buttons.set_padding({0, 12, 0, 0});
     loading_ = &buttons.add<PillButton>("Loading…", "refresh", PillButton::Style::Glass, [](Ui &) {}, kActionH);
-    loading_->set_frosted(true);
     loading_->set_focusable(false);
     loading_->name = "details.loading";
     play_ = &buttons.add<PillButton>("Play", "play", PillButton::Style::Primary, [this](Ui &ui) {
@@ -76,38 +91,46 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
     resume_->name = "details.resume";
     resume_->set_visible(false);
     bookmark_ = &buttons.add<PillButton>("Add to library", "bookmark", PillButton::Style::Glass, [this](Ui &ui) { choose_list(ui); }, kActionH);
-    bookmark_->set_frosted(true);
     bookmark_->name = "details.bookmark";
     library_sub_ = s_.library->changed.subscribe([this] { refresh_library(); });
+
+    content_ = &page.add<Column>(8);
+    content_->set_width(Dim::fill());
+    content_->set_padding({theme::kSafeX - kRowLead, 18, 0, 70});
 
     // Season and episode-range chips scroll sideways with focus when there are more than fit.
     for (wnk::ui::Row **row : {&group_row_, &range_row_}) {
         auto &strip = content_->add<ScrollView>(wnk::ui::Axis::Horizontal);
         strip.set_width(Dim::fill());
-        strip.set_padding({0, 6, 0, 6});  // room for the focused chip's ring
+        strip.set_padding({kRowLead - 8, 8, 0, 8});  // room for a focused chip
         strip.margin = 120;               // keep the next chip in sight
         strip.set_visible(false);         // shown once it has chips
         *row = &strip.add<wnk::ui::Row>(14);
         (*row)->set_focus_scope();
+        (*row)->set_padding({8, 0, 8, 0});
     }
-    episodes_ = &content_->add<Column>(10);
-    episodes_->set_width(Dim::fixed(1300));
-    episodes_->set_focus_scope();
+    episodes_ = &add_card_row(*content_, kEpisodeCell);
+    episodes_->set_visible(false);
+    episodes_->name = "details.episodes";
+    episodes_->on_activate = [this](Ui &ui, size_t i) {
+        const auto it = groups_.find(group_);
+        if (it != groups_.end() && first_ + i < it->second.size()) play(ui, &it->second[first_ + i]);
+    };
+    // The focused episode's synopsis, under the row.
+    synopsis_ = &content_->add<Label>("");
+    synopsis_->set_font_size(theme::kLabel).set_color(theme::kTextSecondary).set_max_lines(3);
+    synopsis_->set_padding({kRowLead, 0, 0, 10}).set_width(Dim::fixed(1400)).set_visible(false);
+    episodes_->on_focus = [this](Ui &, size_t i) { show_synopsis(i); };
 
-    cast_title_ = &content_->add<Label>("Cast");
-    cast_title_->set_bold(true).set_font_size(theme::kHeadline).set_visible(false);
-    cast_ = &content_->add<CollectionView>(Axis::Horizontal, 1, wnk::Size{180, 180 + 84}, 24);
-    cast_->set_width(Dim::fill());
-    cast_->set_height(Dim::fixed(180 + 124));
+    cast_title_ = &row_title(*content_, "Cast");
+    cast_ = &add_card_row(*content_, kCastCell);
     cast_->set_visible(false);
     cast_->name = "details.cast";
 
-    more_title_ = &content_->add<Label>("More like this");
-    more_title_->set_bold(true).set_font_size(theme::kHeadline).set_visible(false);
-    more_ = &content_->add<CollectionView>(Axis::Horizontal, 1, wnk::Size{theme::kPosterW, theme::kPosterH + 56}, 28);
-    more_->set_width(Dim::fill());
-    more_->set_height(Dim::fixed(theme::kPosterH + 96));
+    more_title_ = &row_title(*content_, "More like this");
+    more_ = &add_card_row(*content_, kPosterCell);
     more_->set_visible(false);
+    more_->name = "details.more";
     more_->on_activate = [this](Ui &ui, size_t i) {
         if (i < details_.recommendations.size()) s_.router->open_details(ui, provider_, details_.recommendations[i]);
     };
@@ -115,6 +138,21 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
 
 DetailsScreen::~DetailsScreen() {
     if (request_ != 0) s_.runtime->cancel(request_);
+}
+
+void DetailsScreen::update(Ui &ui, float dt) {
+    Screen::update(ui, dt);
+    const auto fill = glass::lighter_tone(art_->tone());
+    for (PillButton *b : {play_, resume_, bookmark_, loading_}) b->set_fill(fill);
+}
+
+void DetailsScreen::show_synopsis(size_t i) {
+    const auto it = groups_.find(group_);
+    std::string text;
+    if (it != groups_.end() && first_ + i < it->second.size() && present(it->second[first_ + i].description))
+        text = it->second[first_ + i].description;
+    synopsis_->set_text(text);
+    synopsis_->set_visible(!text.empty());
 }
 
 void DetailsScreen::on_show(Ui &ui) {
@@ -194,7 +232,7 @@ void DetailsScreen::show(Ui &ui) {
         if (!meta.empty()) meta += "  ·  ";
         meta += s;
     };
-    add(d.type);
+    add(d.type == "TvSeries" ? "Series" : d.type == "AnimeMovie" ? "Anime movie" : d.type);
     if (d.year > 0) add(std::to_string(d.year));
     if (d.duration > 0) add(std::to_string(d.duration) + " min");
     if (present(d.score)) add("★ " + d.score);
@@ -206,8 +244,7 @@ void DetailsScreen::show(Ui &ui) {
     for (const auto &t : d.tags) tags += (tags.empty() ? "" : "  ·  ") + t;
     tags_->set_text(tags);
     plot_->set_text(present(d.plot) ? d.plot : std::string());
-    const std::string art = !d.background_url.empty() ? d.background_url : !d.poster_url.empty() ? d.poster_url : item_.poster_url;
-    backdrop_->set_url(art);
+    art_->set_art(d.background_url, !d.poster_url.empty() ? d.poster_url : item_.poster_url);
 
     groups_ = d.episodes.empty() ? decltype(groups_){} : group_episodes(d.episodes);
     const bool episodic = !groups_.empty();
@@ -224,9 +261,8 @@ void DetailsScreen::show(Ui &ui) {
                 const runtime::EpisodeGroup g = kv.first;
                 auto &b = group_row_->add<PillButton>(group_label(g), "", PillButton::Style::Glass, [this, g](Ui &) {
                     show_group(g, 0);
-                }, 64);
+                }, 72);
                 b.name = "details.group." + std::to_string(g.season) + g.dub;
-                b.set_frosted(true);
             }
         }
         show_group(group_, 0);
@@ -239,16 +275,14 @@ void DetailsScreen::show(Ui &ui) {
     cast_->set_visible(show_cast);
     cast_->set_items(show_cast ? d.actors.size() : 0, [this](Ui &, size_t i) {
         const auto &a = details_.actors[i];
-        auto card = std::make_unique<Card>(a.name, a.image, present(a.role) ? a.role : std::string());
-        card->image_aspect = 1.0f;
-        return card;
+        return std::make_unique<PosterCard>(a.name, a.image, present(a.role) ? a.role : std::string(), 1.0f);
     });
 
     more_title_->set_visible(!d.recommendations.empty());
     more_->set_visible(!d.recommendations.empty());
     more_->set_items(d.recommendations.size(), [this](Ui &, size_t i) {
         const auto &it = details_.recommendations[i];
-        return std::make_unique<Card>(it.name, it.poster_url, it.year > 0 ? std::to_string(it.year) : std::string());
+        return std::make_unique<PosterCard>(it.name, it.poster_url, it.year > 0 ? std::to_string(it.year) : std::string());
     });
     refresh_library();
     if (resume_on_load_) {
@@ -278,27 +312,18 @@ void DetailsScreen::show_group(const runtime::EpisodeGroup &g, size_t range) {
     if (rs.size() > 1) {
         for (size_t i = 0; i < rs.size(); i++) {
             const std::string text = std::to_string(rs[i].min_episode) + "-" + std::to_string(rs[i].max_episode);
-            auto &b = range_row_->add<PillButton>(text, "", PillButton::Style::Glass, [this, g, i](Ui &) { show_group(g, i); }, 64);
-            b.set_frosted(true);
+            auto &b = range_row_->add<PillButton>(text, "", PillButton::Style::Glass, [this, g, i](Ui &) { show_group(g, i); }, 72);
             b.set_selected(i == range);
             b.name = "details.range." + std::to_string(i);
         }
     }
     range_row_->parent()->set_visible(!range_row_->children().empty());
-    episodes_->clear_children();
-    rows_.clear();
     const runtime::EpisodeRange r = range < rs.size() ? rs[range] : runtime::EpisodeRange{0, eps.size(), 0, 0};
-    const std::string fallback = !details_.background_url.empty() ? details_.background_url : details_.poster_url;
-    for (size_t i = r.start; i < r.start + r.length && i < eps.size(); i++) {
-        const runtime::Episode *ep = &eps[i];
-        auto &row = episodes_->add<EpisodeRow>(*ep, fallback, [this, g, i](Ui &ui) {
-            const auto it = groups_.find(g);
-            if (it != groups_.end() && i < it->second.size()) play(ui, &it->second[i]);
-        });
-        row.set_width(Dim::fill()).set_height(Dim::fixed(200));
-        row.name = "details.episode." + std::to_string(i);
-        rows_.emplace_back(&row, ep->data);
-    }
+    first_ = r.start;
+    shown_ = std::min(r.length, eps.size() - std::min(r.start, eps.size()));
+    fill_episodes();
+    episodes_->scroll_to_index(0, false);
+    show_synopsis(0);
     if (!eps.empty()) {
         const auto &first = eps[r.start];
         play_->set_text(groups_.size() > 1 || first.season > 0
@@ -306,6 +331,27 @@ void DetailsScreen::show_group(const runtime::EpisodeGroup &g, size_t range) {
                             : "Play E" + std::to_string(first.episode));
     }
     refresh_library();
+}
+
+void DetailsScreen::fill_episodes() {
+    episodes_->set_visible(shown_ > 0);
+    episodes_->set_items(shown_, [this](Ui &, size_t i) {
+        const runtime::Episode &ep = groups_[group_][first_ + i];
+        std::string title = ep.episode > 0 ? std::to_string(ep.episode) + ". " : std::string();
+        title += present(ep.name) ? ep.name : "Episode" + (ep.episode > 0 ? " " + std::to_string(ep.episode) : std::string());
+        const auto p = s_.library->get().view_pos(provider_, ep.data);
+        const float seen = p ? library::visual_progress(*p) : 0.0f;
+        std::string meta;
+        auto add = [&meta](const std::string &s) { meta += (meta.empty() ? "" : " · ") + s; };
+        if (seen >= 0.95f) add("Watched");
+        if (ep.run_time > 0) add(std::to_string(ep.run_time) + " min");
+        if (present(ep.score)) add("★ " + ep.score);
+        if (!ep.dub.empty()) add(ep.dub);
+        const std::string fallback = !details_.background_url.empty() ? details_.background_url : details_.poster_url;
+        auto card = std::make_unique<PosterCard>(title, ep.poster_url.empty() ? fallback : ep.poster_url, meta, kStillH / kStillW);
+        if (seen > 0 && seen < 0.95f) card->set_seen(seen);
+        return card;
+    });
 }
 
 void DetailsScreen::play(Ui &ui, const runtime::Episode *ep) {
@@ -372,10 +418,7 @@ void DetailsScreen::refresh_library() {
     resume_->set_visible(r.has_value());
     if (r) resume_->set_text("Resume " + (r->episode.season > 0 ? "S" + std::to_string(r->episode.season) + " " : std::string()) +
                              "E" + std::to_string(r->episode.episode));
-    for (auto &[row, data] : rows_) {
-        const auto p = lib.view_pos(provider_, data);
-        row->set_progress(p ? library::visual_progress(*p) : 0.0f);
-    }
+    if (loaded_ && shown_ > 0) fill_episodes();  // progress may have changed
 }
 
 void DetailsScreen::play_resume(Ui &ui) {
@@ -398,19 +441,23 @@ void DetailsScreen::choose_list(Ui &ui) {
     Dialog *dlg = d.get();
     const library::Show sh = show_info();
     const library::WatchType cur = s_.library->get().watch_type(sh.provider, sh.url);
+    View *current = nullptr;
     std::vector<library::WatchType> types = library::watch_types();
     types.push_back(library::WatchType::None);
     for (library::WatchType t : types) {
         const std::string text = t == library::WatchType::None ? "Remove from library" : library::watch_type_label(t);
-        auto &b = d->body().add<PillButton>(text, t == cur ? "check" : "", PillButton::Style::Glass, [this, dlg, sh, t](Ui &u) {
+        auto &b = d->body().add<SheetRow>(text, "", [this, dlg, sh, t](Ui &u) {
             s_.library->update([&](library::Library &lib) { lib.set_watch_type(sh, t, library::now_ms()); });
             dlg->dismiss(u);
-        }, 60);
+        });
+        b.set_checked(t == cur);
+        if (t == cur) current = &b;
         b.name = "library.type." + std::to_string(static_cast<int>(t));
         if (t == library::WatchType::None) b.set_visible(cur != library::WatchType::None);
     }
     d->add_button("Close");
     ui.show_dialog(std::move(d));
+    if (current != nullptr && cur != library::WatchType::None) ui.focus(current);
 }
 
 }  // namespace csweb::ui

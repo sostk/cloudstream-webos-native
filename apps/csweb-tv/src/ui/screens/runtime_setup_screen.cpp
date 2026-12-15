@@ -2,6 +2,8 @@
 #include "ui/screens/runtime_setup_screen.hpp"
 
 #include "ui/theme/theme.hpp"
+#include "ui/widgets/cloud_hills.hpp"
+#include "ui/widgets/icons.hpp"
 #include "ui/widgets/pill_button.hpp"
 
 #include "wnk/log.hpp"
@@ -27,22 +29,38 @@ std::string mb(int64_t bytes) {
 RuntimeSetupScreen::RuntimeSetupScreen(app::Services &s, runtime::RuntimeArchive archive, std::string store, Done done)
     : Screen("Setup"), s_(s), archive_(std::move(archive)), store_(std::move(store)), done_(std::move(done)) {
     name = "runtime_setup";
-    auto &col = add<Column>(28);
-    col.set_padding({theme::kSafeX, 220, theme::kSafeX, 80});
-    col.add<Label>("Getting CSWeb TV ready", TextRole::Title).set_font_size(theme::kDisplay).set_bold(true);
-    auto &intro = col.add<Label>("CSWeb TV runs extensions in a plugin runtime that is downloaded once, now" +
-                                 (archive_.valid() ? " (" + mb(archive_.size) + ")" : std::string()) +
-                                 ". Updates of the app download it again only when it changes.");
-    intro.set_muted(true).set_max_lines(3);
-    intro.set_width(Dim::fixed(1300));
+    set_background(theme::kBackground);
+    add<CloudHills>();
+    auto &col = add<Column>(30);
+    col.set_width(Dim::fill()).set_height(Dim::fill());
+    col.set_padding({theme::kSafeX, 130, theme::kSafeX, 0});
+    auto centred = [](View &v) { v.set_align(Align::Center, Align::Start); };
+    auto &logo = col.add<IconView>(asset_url("brand/logo-bright.png"));
+    logo.set_size(340, 161);
+    centred(logo);
+    auto &title = col.add<Label>("Getting ready", TextRole::Title);
+    title.set_font_size(theme::kHero).set_bold(true);
+    centred(title);
+    for (const std::string &text :
+         {"CSWeb TV runs extensions in a plugin runtime. It is downloaded once, now" +
+              (archive_.valid() ? " (" + mb(archive_.size) + ")" : std::string()) + ".",
+          std::string("Updates of the app download it again only when it changes.")}) {
+        auto &l = col.add<Label>(text);
+        l.set_font_size(34);
+        centred(l);
+    }
     bar_ = &col.add<ProgressBar>();
-    bar_->set_width(Dim::fixed(1300));
+    bar_->set_width(Dim::fixed(1000)).set_height(Dim::fixed(22));
+    centred(*bar_);
     bar_->set_indeterminate(true);
     status_ = &col.add<Label>("Starting the download…");
+    status_->set_bold(true).set_font_size(36);
+    centred(*status_);
     detail_ = &col.add<Label>("");
-    detail_->set_muted(true).set_max_lines(3);
-    detail_->set_width(Dim::fixed(1300));
-    retry_ = &col.add<PillButton>("Try again", "refresh", PillButton::Style::Primary, [this](Ui &) { start(); }, 64);
+    detail_->set_color(theme::kTextSecondary).set_max_lines(3);
+    centred(*detail_);
+    retry_ = &col.add<PillButton>("Try again", "refresh", PillButton::Style::Primary, [this](Ui &) { start(); }, theme::kPillH);
+    centred(*retry_);
     retry_->name = "runtime_setup.retry";
     retry_->set_visible(false);
 }

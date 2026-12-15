@@ -8,7 +8,8 @@
 #include "ui/widgets/art.hpp"
 #include "ui/widgets/glass_dialog.hpp"
 #include "ui/widgets/pill_button.hpp"
-#include "ui/widgets/top_bar.hpp"
+#include "ui/widgets/poster_card.hpp"
+#include "ui/widgets/side_menu.hpp"
 #include "ui/widgets/type_chips.hpp"
 
 #include "wnk/log.hpp"
@@ -29,17 +30,29 @@ using settings::kRandomProvider;
 
 namespace {
 constexpr const char *kCat = "csweb";
-const wnk::Size kPosterCell{theme::kPosterW, theme::kPosterH + 56};
-const wnk::Size kStillCell{theme::kStillW, theme::kStillH + 56};
-constexpr float kBannerH = 760;   // the featured banner, under the top bar
-constexpr float kTopClear = 200;  // the top bar's height plus a gap, when there is no banner
+constexpr wnk::Size kPosterCell = PosterCard::cell(theme::kPosterW, theme::kPosterH);
+constexpr wnk::Size kStillCell = PosterCard::cell(theme::kStillW, theme::kStillH);
+constexpr wnk::Size kResumeCell = PosterCard::cell(theme::kStillW, theme::kStillH, true);
+constexpr float kStillAspect = theme::kStillH / theme::kStillW;
+constexpr float kBannerH = 580;   // the featured title, edge to edge at the top
+constexpr float kTopClear = 170;  // below the source button, when there is no featured title
+
+// Row titles line up with the pictures; the rows themselves start kRowLead further left, with room
+// for a focused card.
+Label &row_title(View &to, const std::string &text) {
+    auto &l = to.add<Label>(text);
+    l.set_bold(true).set_font_size(theme::kHeadline).set_padding({kRowLead, 0, 0, 0});
+    return l;
+}
 }  // namespace
 
-HomeScreen::HomeScreen(app::Services &s) : Screen("Home"), s_(s) {
+HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     name = "home";
     auto &scroll = add<ScrollView>();
-    scroll.margin = 160;
-    auto &page = scroll.add<Column>(0);
+    scroll.margin = 110;
+    auto &layers = scroll.add<View>();  // the page, and the source button over its top right corner
+    layers.set_width(Dim::fill());
+    auto &page = layers.add<Column>(0);
     page.set_width(Dim::fill());
 
     // CloudStream's TV home: the featured title is a banner at the top of the scrolling list
@@ -47,38 +60,33 @@ HomeScreen::HomeScreen(app::Services &s) : Screen("Home"), s_(s) {
     banner_ = &page.add<View>();
     banner_->set_width(Dim::fill()).set_height(Dim::fixed(kBannerH));
     banner_->set_visible(false);
-    backdrop_ = &banner_->add<Backdrop>();
-    backdrop_->set_width(Dim::fill()).set_height(Dim::fill());
-    backdrop_->bottom_extent = 0.45f;
+    art_ = &banner_->add<HeroArt>();
+    art_->set_width(Dim::fill()).set_height(Dim::fill());
     hero_ = &banner_->add<Column>(18);
-    hero_->set_width(Dim::fixed(880 + theme::kSafeX)).set_height(Dim::fill());
-    hero_->set_padding({theme::kSafeX, 0, 0, 56});
-    hero_->set_align(Align::Start, Align::End);
-    hero_->set_justify(Align::End);
+    hero_->set_width(Dim::fixed(theme::kContentX + 760)).set_height(Dim::fill());
+    hero_->set_padding({theme::kContentX, 0, 0, 0});
+    hero_->set_align(Align::Start, Align::Center);
+    hero_->set_justify(Align::Center);
 
-    content_ = &page.add<Column>(28);
+    content_ = &page.add<Column>(8);
     content_->set_width(Dim::fill());
-    content_->set_padding({theme::kSafeX, kTopClear, theme::kSafeX, 80});
 
-    hero_kicker_ = &hero_->add<Label>("", TextRole::Small);
-    hero_kicker_->set_bold(true).set_color(theme::kAccent).set_font_size(theme::kCaption);
     hero_title_ = &hero_->add<Label>("", TextRole::Title);
     hero_title_->set_font_size(theme::kHero).set_bold(true).set_max_lines(2);
     hero_meta_ = &hero_->add<Label>("");
-    hero_meta_->set_color(theme::kTextSecondary).set_font_size(theme::kBody);
-    hero_plot_ = &hero_->add<Label>("");
-    hero_plot_->set_color(theme::kTextSecondary).set_font_size(theme::kLabel).set_max_lines(3);
-    auto &buttons = hero_->add<wnk::ui::Row>(18);
-    buttons.set_padding({0, 14, 0, 0});
+    hero_meta_->set_font_size(34);
+    auto &buttons = hero_->add<wnk::ui::Row>(20);
+    buttons.set_padding({0, 18, 0, 0});
     hero_play_ = &buttons.add<PillButton>("Details", "play", PillButton::Style::Primary, [this](Ui &ui) {
         if (!hero_item_.url.empty()) s_.router->open_details(ui, provider_, hero_item_);
-    }, 72);
+    }, theme::kPillH);
     hero_play_->name = "home.hero.open";
-    hero_info_ = &buttons.add<PillButton>("", "refresh", PillButton::Style::Glass, [this](Ui &) { pick_hero(); }, 72);
-    hero_info_->accessible_label = "Another pick";
-    hero_info_->set_frosted(true);
+    hero_info_ = &buttons.add<PillButton>("Another pick", "refresh", PillButton::Style::Glass,
+                                          [this](Ui &) { pick_hero(); }, theme::kPillH);
+    hero_info_->name = "home.hero.another";
 
-    state_ = &content_->add<Column>(24);
+    state_ = &content_->add<Column>(28);
+    state_->set_padding({kRowLead, 0, theme::kSafeX, 30});
     state_text_ = &state_->add<Label>("Loading plugins…", TextRole::Title);
     state_text_->set_max_lines(3);
     state_button_ = &state_->add<PillButton>("Open extensions", "extensions", PillButton::Style::Primary, [this](Ui &ui) {
@@ -89,18 +97,16 @@ HomeScreen::HomeScreen(app::Services &s) : Screen("Home"), s_(s) {
     state_button_->set_visible(false);
 
     resume_title_ = &content_->add<wnk::ui::Row>(20);
-    resume_title_->add<Label>("Continue watching").set_bold(true).set_font_size(theme::kHeadline);
+    row_title(*resume_title_, "Continue watching").set_align(Align::Start, Align::Center);
     auto &clear_resume = resume_title_->add<PillButton>("Clear history", "trash", PillButton::Style::Glass,
                                                         [this](Ui &ui) {
         // The row goes away with its button: keep focus near it, not on the profile button.
         confirm_clear_watch_history(ui, s_, [this](Ui &u) {
-            u.focus(banner_->visible() ? static_cast<View *>(hero_play_) : static_cast<View *>(top_->current_tab()));
+            u.focus(banner_->visible() ? static_cast<View *>(hero_play_) : menu_->current());
         });
-    }, 48);
+    }, 56);
     clear_resume.name = "home.resume.clear";
-    resume_rail_ = &content_->add<CollectionView>(Axis::Horizontal, 1, kStillCell, 28);
-    resume_rail_->set_width(Dim::fill());
-    resume_rail_->set_height(Dim::fixed(kStillCell.h + 40));
+    resume_rail_ = &add_card_row(*content_, kResumeCell);
     resume_rail_->name = "home.resume";
     resume_rail_->on_activate = [this](Ui &ui, size_t i) {
         if (i >= resume_.size()) return;
@@ -114,12 +120,9 @@ HomeScreen::HomeScreen(app::Services &s) : Screen("Home"), s_(s) {
         item.year = r.show.year;
         s_.router->open_details(ui, r.show.provider, item, true);
     };
-    because_title_ = &content_->add<Label>("");
-    because_title_->set_bold(true).set_font_size(theme::kHeadline);
+    because_title_ = &row_title(*content_, "");
     because_title_->set_visible(false);
-    because_rail_ = &content_->add<CollectionView>(Axis::Horizontal, 1, kPosterCell, 28);
-    because_rail_->set_width(Dim::fill());
-    because_rail_->set_height(Dim::fixed(kPosterCell.h + 40));
+    because_rail_ = &add_card_row(*content_, kPosterCell);
     because_rail_->set_visible(false);
     because_rail_->name = "home.because";
     because_rail_->on_activate = [this](Ui &ui, size_t i) {
@@ -130,20 +133,23 @@ HomeScreen::HomeScreen(app::Services &s) : Screen("Home"), s_(s) {
         Ui *u = this->ui();
         if (u == nullptr) return;
         refresh(*u);
-        if (s_.router->nav().top() == this) u->focus(top_->current_tab());
+        if (s_.router->nav().top() == this) u->focus(menu_->current());
     });
     rebuild_resume();
 
-    rows_box_ = &content_->add<Column>(26);
+    rows_box_ = &content_->add<Column>(8);
 
-    top_ = &add<TopBar>(*s_.router, app::Router::Tab::Home);
-    top_->follow(&scroll);
-    provider_button_ = &top_->right().add<PillButton>("Source", "chevron-down", PillButton::Style::Glass,
-                                                     [this](Ui &ui) { open_provider_picker(ui); }, 60);
+    auto &corner = layers.add<wnk::ui::Row>(28);
+    corner.set_align(Align::End, Align::Start);
+    corner.set_padding({0, theme::kSafeTop, 56, 0});
+    clock_ = &corner.add<Label>("");
+    clock_->set_bold(true).set_font_size(34).set_align(Align::Start, Align::Center);
+    provider_button_ = &corner.add<PillButton>("Source", "extensions", PillButton::Style::Glass,
+                                               [this](Ui &ui) { open_provider_picker(ui); }, 76);
     provider_button_->name = "home.provider";
-    provider_button_->set_frosted(true);
-    clock_ = &top_->right().add<Label>("");
-    clock_->set_bold(true);
+
+    add_menu(*s_.router, SideMenu::Item::Home);
+    set_banner(false);
 
     plugins_sub_ = s_.plugins_changed.subscribe([this] {
         if (Ui *u = ui()) refresh(*u);
@@ -153,8 +159,8 @@ HomeScreen::HomeScreen(app::Services &s) : Screen("Home"), s_(s) {
 HomeScreen::~HomeScreen() { cancel_requests(); }
 
 void HomeScreen::on_show(Ui &ui) {
-    Screen::on_show(ui);
-    if (!shown_) ui.focus(top_->current_tab());  // not the profile button before it
+    MenuScreen::on_show(ui);
+    if (!shown_) ui.focus(menu_->current());
     shown_ = true;
     refresh(ui);
 }
@@ -189,10 +195,8 @@ void HomeScreen::update_because() {
                             because_rail_->set_visible(any);
                             because_rail_->set_items(because_items_.size(), [this](Ui &, size_t i) {
                                 const auto &it = because_items_[i];
-                                auto card = std::make_unique<Card>(it.name, it.poster_url,
-                                                                   it.year > 0 ? std::to_string(it.year) : std::string());
-                                card->image_aspect = 1.5f;
-                                return card;
+                                return std::make_unique<PosterCard>(it.name, it.poster_url,
+                                                                    it.year > 0 ? std::to_string(it.year) : std::string());
                             });
                             // The most recent show may have changed while this loaded.
                             update_because();
@@ -206,8 +210,12 @@ void HomeScreen::rebuild_resume() {
     resume_rail_->set_visible(!resume_.empty());
     resume_rail_->set_items(resume_.size(), [this](Ui &, size_t i) {
         const auto &r = resume_[i];
-        auto card = std::make_unique<Card>(r.show.name, r.show.poster_url, r.episode.name);
-        card->image_aspect = 9.0f / 16.0f;
+        const auto at = s_.library->get().view_pos(r.show.provider, r.episode.data);
+        std::string line = r.episode.name;
+        if (line.empty() && at && at->duration_ms > at->position_ms)
+            line = std::to_string(std::max<int64_t>(1, (at->duration_ms - at->position_ms) / 60000)) + " min left";
+        auto card = std::make_unique<PosterCard>(r.show.name, r.show.poster_url, line, kStillAspect);
+        card->set_progress(at ? library::visual_progress(*at) : 0);
         return card;
     });
 }
@@ -275,7 +283,7 @@ void HomeScreen::load(Ui &ui, const std::string &provider) {
     hero_seen_.clear();
     hero_set_ = false;
     set_banner(false);
-    backdrop_->set_url({});
+    art_->set_art({}, {});
     provider_ = provider;
     provider_button_->set_text(provider.empty() ? "Source: none" : provider);
     if (provider.empty()) {
@@ -299,8 +307,32 @@ void HomeScreen::load(Ui &ui, const std::string &provider) {
     // Sequential providers: one section at a time (the next is scheduled when the previous ends).
 }
 
+bool HomeScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
+    using wnk::input::Action;
+    if (e.phase != wnk::input::Phase::Release && banner_->visible()) {
+        // The source button stands in the far corner: from the hero's buttons Up, or Right past the last.
+        const bool at_source = ui.is_focused(provider_button_), last = ui.is_focused(hero_info_);
+        if ((e.action == Action::Up && (last || ui.is_focused(hero_play_))) || (e.action == Action::Right && last)) {
+            ui.focus(provider_button_);
+            return true;
+        }
+        // Down to the titles, not to "Clear history", which is nearer (Up from the row reaches it).
+        if (e.action == Action::Down && resume_rail_->visible() && (last || ui.is_focused(hero_play_))) return ui.focus_within(resume_rail_);
+        if (at_source && (e.action == Action::Down || e.action == Action::Left)) {
+            ui.focus(hero_info_);
+            return true;
+        }
+    }
+    return MenuScreen::on_action(ui, e);
+}
+
 void HomeScreen::update(Ui &ui, float dt) {
-    Screen::update(ui, dt);
+    MenuScreen::update(ui, dt);
+    // The buttons over the featured artwork take its colour.
+    const auto fill = banner_->visible() ? glass::lighter_tone(art_->tone()) : theme::kSurfaceRaised;
+    hero_play_->set_fill(fill);
+    hero_info_->set_fill(fill);
+    provider_button_->set_fill(fill);
     const runtime::Provider *p = provider_.empty() ? nullptr : s_.plugins->provider(provider_);
     const bool sequential = p && p->sequential_main_page;
     while (!pending_.empty() && pending_.front().not_before_ms <= ui.now_ms() && (!sequential || requests_.empty())) {
@@ -322,12 +354,9 @@ HomeScreen::Row &HomeScreen::row_for(const std::string &name, bool horizontal) {
     auto row = std::make_unique<Row>();
     row->name = name;
     row->horizontal = horizontal;
-    row->title = &rows_box_->add<Label>(name.empty() ? provider_ : name);
-    row->title->set_bold(true).set_font_size(theme::kHeadline);
+    row->title = &row_title(*rows_box_, name.empty() ? provider_ : name);
     const wnk::Size cell = horizontal ? kStillCell : kPosterCell;
-    row->rail = &rows_box_->add<CollectionView>(Axis::Horizontal, 1, cell, 28);
-    row->rail->set_width(Dim::fill());
-    row->rail->set_height(Dim::fixed(cell.h + 40));
+    row->rail = &add_card_row(*rows_box_, cell);
     Row *raw = row.get();
     row->rail->on_activate = [this, raw](Ui &ui, size_t i) {
         if (i < raw->items.size()) s_.router->open_details(ui, provider_, raw->items[i]);
@@ -340,9 +369,8 @@ void HomeScreen::rebuild_row(Row &row) {
     Row *raw = &row;
     row.rail->set_items(row.items.size(), [raw](Ui &, size_t i) {
         const auto &it = raw->items[i];
-        auto card = std::make_unique<Card>(it.name, it.poster_url, it.year > 0 ? std::to_string(it.year) : std::string());
-        card->image_aspect = raw->horizontal ? 9.0f / 16.0f : 1.5f;
-        return card;
+        return std::make_unique<PosterCard>(it.name, it.poster_url, it.year > 0 ? std::to_string(it.year) : std::string(),
+                                            raw->horizontal ? kStillAspect : 1.5f);
     });
 }
 
@@ -446,13 +474,12 @@ void HomeScreen::pick_hero() {
 
 void HomeScreen::set_banner(bool shown) {
     banner_->set_visible(shown);
-    // Without the banner the first row starts below the top bar.
-    content_->set_padding({theme::kSafeX, shown ? 36.0f : kTopClear, theme::kSafeX, 80});
+    // Without the banner the first row starts below the source button.
+    content_->set_padding({theme::kContentX - kRowLead, shown ? 22.0f : kTopClear, 0, 60});
 }
 
 void HomeScreen::show_hero(const runtime::Details &d) {
     set_banner(true);
-    hero_kicker_->set_text("FEATURED · " + provider_);
     hero_title_->set_text(d.name);
     std::string meta;
     auto add = [&meta](const std::string &s) {
@@ -460,45 +487,45 @@ void HomeScreen::show_hero(const runtime::Details &d) {
         if (!meta.empty()) meta += "  ·  ";
         meta += s;
     };
-    add(d.type);
+    add(d.type == "TvSeries" ? "Series" : d.type == "AnimeMovie" ? "Anime movie" : d.type);
     if (d.year > 0) add(std::to_string(d.year));
     if (d.duration > 0) add(std::to_string(d.duration) + " min");
     if (!d.score.empty() && d.score != "null") add("★ " + d.score);
     if (!d.content_rating.empty() && d.content_rating != "null") add(d.content_rating);
     hero_meta_->set_text(meta);
-    hero_plot_->set_text(d.plot == "null" ? std::string() : d.plot);
-    backdrop_->set_url(!d.background_url.empty() ? d.background_url : d.poster_url);
+    art_->set_art(d.background_url, d.poster_url);
 }
 
 void HomeScreen::open_provider_picker(Ui &ui) {
     // HomeFragment.selectHomepage (home_select_mainpage): type chips that narrow the list, then a single
     // choice of None, Random and the providers left by the language and media settings, the current one
-    // checked. On a TV the two parts are labelled and look different: the chips are one row of small
-    // toggles, the sources a grid of wide tiles; focus starts on the current source.
-    static constexpr float kPanel = 1240, kGap = 12, kTileHeight = 60;
-    static constexpr int kColumns = 3;
-    static constexpr float kContent = GlassDialog::content_width(kPanel);
-    static constexpr float kTileWidth = (kContent - kGap * (kColumns - 1)) / kColumns;
+    // checked. On a TV the two parts are labelled and look different: the chips are small toggles, the
+    // sources a list of wide rows; focus starts on the current source.
+    static constexpr float kGap = 14, kTileHeight = 84;
+    static constexpr float kContent = GlassDialog::kContentWidth;
     auto dialog = std::make_unique<GlassDialog>("Choose a source", "The home page shows one source at a time.");
     GlassDialog *dlg = dialog.get();
-    dlg->set_panel_width(kPanel);
     const auto valid = settings::preferred_providers(s_.plugins->providers(), settings::read_filters(*s_.settings), true);
     auto fill = std::make_shared<std::function<void(const std::set<std::string> &)>>();
 
-    dlg->body().add<Label>("Types", TextRole::Small).set_color(theme::kTextSecondary);
+    dlg->body().set_padding({});
+    auto &types_label = dlg->body().add<Label>("Types");
+    types_label.set_bold(true).set_padding({8, 0, 0, 0});
     // A wrapping row of chips at their own widths (up to ten, CloudStream's tvtypes_chips).
     auto &chips = dlg->body().add<TypeChips>(0, [this, fill](Ui &, const std::set<std::string> &types) {
         settings::put_set(*s_.settings, settings::kHomeTypes, types);
         (*fill)(types);
     });
-    chips.set_width(Dim::fixed(kContent));
+    chips.set_width(Dim::fixed(kContent + 16)).set_padding({8, 0, 8, 0});
 
-    auto &heading = dlg->body().add<Label>("Sources", TextRole::Small);
-    heading.set_color(theme::kTextSecondary);
-    heading.set_padding({0, 14, 0, 0});  // apart from the chips: a new part of the dialog
+    auto &heading = dlg->body().add<Label>("Sources");
+    heading.set_bold(true);
+    heading.set_padding({8, 14, 0, 0});  // apart from the chips: a new part of the dialog
     auto &scroll = dlg->body().add<ScrollView>();
-    scroll.set_width(Dim::fixed(kContent)).set_height(Dim::fixed(400));
-    auto *grid = &scroll.add<Grid>(kColumns, kGap);
+    scroll.set_width(Dim::fixed(kContent + 16)).set_height(Dim::fill());
+    scroll.margin = 110;
+    auto *grid = &scroll.add<Column>(kGap);
+    grid->set_padding({8, 8, 8, 8});
     // As HomeViewModel.loadAndCancel(fromUI = true): None and a provider are stored as chosen; Random
     // picks one now and stores that provider.
     auto choose = [this, dlg](const std::string &value) {
@@ -515,7 +542,7 @@ void HomeScreen::open_provider_picker(Ui &ui) {
         *current = nullptr;
         auto tile = [&](const std::string &text, const std::string &icon, const std::string &value, bool chosen) {
             auto &b = grid->add<PillButton>(text, chosen ? "check" : icon, PillButton::Style::Glass, choose(value), kTileHeight);
-            b.set_width(Dim::fixed(kTileWidth));
+            b.set_width(Dim::fixed(kContent));
             if (chosen) *current = &b;
             return &b;
         };

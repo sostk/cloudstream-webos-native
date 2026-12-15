@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The PIN entry of design 13: a prompt, four dots that fill as digits are entered, and a row of
-// digit keys (1-9, 0) with a delete key. The fourth digit submits. Nothing entered is logged or
+// The PIN entry (docs/design/redesign): a prompt, four dots that fill as digits are entered, and a keypad
+// with a delete and a close key. The fourth digit submits. Nothing entered is logged or
 // shown in clear.
 #pragma once
 
@@ -16,6 +16,7 @@ class PinPad : public wnk::ui::Column {
  public:
     using Submit = std::function<void(wnk::ui::Ui &, const std::string &pin)>;
     explicit PinPad(Submit on_submit);
+    wnk::ui::ClickHandler on_close;  // the close key
     void set_prompt(const std::string &text);
     void clear();
     void show_error(const std::string &text);  // replaces the hint, empties the dots

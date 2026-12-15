@@ -15,10 +15,12 @@
 
 #include "settings/proxy_rules.hpp"
 
+#include "ui/widgets/side_menu.hpp"
 #include "app/router.hpp"
 
 #include "wnk/async/async.hpp"
 #include "wnk/ui/navigation.hpp"
+#include "wnk/ui/widgets.hpp"
 
 namespace wnk::ui {
 class ValueRow;
@@ -26,12 +28,17 @@ class ValueRow;
 
 namespace csweb::ui {
 
-class SettingsScreen : public wnk::ui::Screen {
+class SettingsScreen : public MenuScreen {
  public:
     explicit SettingsScreen(app::Services &s);
     void on_show(wnk::ui::Ui &ui) override;
 
+ protected:
+    void update(wnk::ui::Ui &ui, float dt) override;
+    bool on_action(wnk::ui::Ui &ui, const wnk::input::ActionEvent &e) override;
+
  private:
+    void show_category(size_t index);
     void refresh();
     void choose_languages(wnk::ui::Ui &ui);
     void choose_media(wnk::ui::Ui &ui);
@@ -44,8 +51,9 @@ class SettingsScreen : public wnk::ui::Screen {
     app::Services &s_;
     wnk::ui::Label *runtime_ = nullptr, *home_ = nullptr;
     wnk::ui::ValueRow *langs_ = nullptr, *media_ = nullptr, *profiles_ = nullptr, *proxies_ = nullptr;
-    wnk::ui::View *first_ = nullptr;
-    bool shown_ = false;
+    wnk::ui::Column *categories_ = nullptr;
+    wnk::ui::View *pages_ = nullptr;  // one child per category, in the same order
+    bool shown_ = false, categories_aside_ = false;
     wnk::ui::ValueRow *update_ = nullptr;
     bool checking_ = false;
     wnk::async::CancellationSource update_cancel_;

@@ -29,6 +29,7 @@ class ProfilesScreen : public wnk::ui::Screen {
     void rebuild();
     void choose(wnk::ui::Ui &ui, int key_index);
     void open_pin(wnk::ui::Ui &ui, int key_index);
+    void show_tiles(bool on);
     void close_pin(wnk::ui::Ui &ui);
     void add_profile(wnk::ui::Ui &ui);
     void edit(wnk::ui::Ui &ui, int key_index);
@@ -42,6 +43,7 @@ class ProfilesScreen : public wnk::ui::Screen {
     wnk::ui::Row *tiles_ = nullptr;
     PinPad *pin_ = nullptr;
     int pin_for_ = -1;
+    wnk::ui::Label *title_ = nullptr;
     wnk::ui::Label *hint_ = nullptr;
     PillButton *manage_ = nullptr;
     wnk::ui::View *first_ = nullptr;

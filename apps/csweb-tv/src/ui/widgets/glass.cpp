@@ -48,6 +48,56 @@ void box_pass(std::vector<float> &px, int w, int h, int radius, bool horizontal)
 float mixf(float a, float b, float t) { return a + (b - a) * t; }
 }  // namespace
 
+namespace {
+float linear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
+// WCAG contrast of white on `c`.
+float white_contrast(const wnk::render::Color &c) {
+    return 1.05f / (0.2126f * linear(c.r) + 0.7152f * linear(c.g) + 0.0722f * linear(c.b) + 0.05f);
+}
+}  // namespace
+
+wnk::render::Color artwork_tone(const std::vector<uint8_t> &rgba) {
+    // Weighted by colourfulness into twelve hues, so a red train in front of green hills gives one of
+    // them and not the grey between.
+    struct Hue { double r = 0, g = 0, b = 0, w = 0; } hues[12];
+    double grey = 0;
+    for (size_t i = 0; i + 3 < rgba.size(); i += 4) {
+        const float r = rgba[i] / 255.0f, g = rgba[i + 1] / 255.0f, b = rgba[i + 2] / 255.0f;
+        const float hi = std::max({r, g, b}), d = hi - std::min({r, g, b});
+        grey += 1;
+        if (d < 0.04f) continue;
+        float h = hi == r ? (g - b) / d : hi == g ? 2 + (b - r) / d : 4 + (r - g) / d;
+        if (h < 0) h += 6;
+        Hue &u = hues[std::min(11, static_cast<int>(h * 2))];
+        u.r += r * d, u.g += g * d, u.b += b * d, u.w += d;
+    }
+    const Hue *best = &hues[0];
+    for (const Hue &u : hues) if (u.w > best->w) best = &u;
+    if (grey <= 0 || best->w / grey < 0.01) return theme::kBackground;  // next to no colour in it
+    wnk::render::Color c = theme::kBackground;
+    c.r = static_cast<float>(best->r / best->w), c.g = static_cast<float>(best->g / best->w), c.b = static_cast<float>(best->b / best->w);
+    const float hi = std::max({c.r, c.g, c.b}), lo = std::min({c.r, c.g, c.b});
+    if (hi - lo < 0.03f) return theme::kBackground;
+    // Scaled down until white text reads on it; very dark artwork is lifted to a visible colour.
+    const float lift = hi < 0.22f ? 0.22f / hi : 1.0f;
+    c.r *= lift, c.g *= lift, c.b *= lift;
+    for (int i = 0; i < 40 && white_contrast(c) < 8.5f; i++) c.r *= 0.93f, c.g *= 0.93f, c.b *= 0.93f;
+    return c;
+}
+
+wnk::render::Color lighter_tone(wnk::render::Color tone) {
+    if (tone.r == theme::kBackground.r && tone.g == theme::kBackground.g && tone.b == theme::kBackground.b)
+        return theme::kSurfaceRaised;
+    wnk::render::Color c = tone;
+    for (int i = 0; i < 12; i++) {
+        wnk::render::Color n = c;
+        n.r = std::min(1.0f, c.r * 1.08f + 0.004f), n.g = std::min(1.0f, c.g * 1.08f + 0.004f), n.b = std::min(1.0f, c.b * 1.08f + 0.004f);
+        if (white_contrast(n) < 5) break;
+        c = n;
+    }
+    return c;
+}
+
 Blurred blur(const wnk::image::ImageRGBA &src, int max_width, int radius) {
     Blurred out;
     out.id = g_next_id++;
@@ -82,6 +132,7 @@ Blurred blur(const wnk::image::ImageRGBA &src, int max_width, int radius) {
         for (int c = 0; c < 3; c++) out.rgba[i * 4 + c] = static_cast<uint8_t>(std::clamp(px[i * 3 + c], 0.0f, 255.0f));
         out.rgba[i * 4 + 3] = 255;
     }
+    out.tone = artwork_tone(out.rgba);
     return out;
 }
 

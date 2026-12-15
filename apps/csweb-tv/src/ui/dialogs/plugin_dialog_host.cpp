@@ -123,7 +123,10 @@ void PluginDialogHost::fill(Dialog &dlg, const json &d, int id) {
     fields_.clear();
     dlg.body().clear_children();
     auto &scroll = dlg.body().add<ScrollView>();
-    auto &body = scroll.add<Column>(12);
+    scroll.set_width(Dim::fill());
+    scroll.margin = 120;
+    auto &body = scroll.add<Column>(14);
+    body.set_width(Dim::fill()).set_padding(Insets::all(8));
     if (auto v = d.find("view"); v != d.end() && v->is_object()) build(body, *v, id);
     if (auto items = d.find("items"); items != d.end() && items->is_array()) {
         const std::string choice = d.value("choice", "items");
@@ -141,14 +144,14 @@ void PluginDialogHost::fill(Dialog &dlg, const json &d, int id) {
             const std::string text = (*items)[i].is_string() ? (*items)[i].get<std::string>() : std::string();
             auto &item = body.add<PillButton>(text, on ? "check" : "", PillButton::Style::Glass, [this, id, i](Ui &) {
                 answer(id, {{"item", i}});
-            }, 60);
+            }, 84);
             item.name = "plugin.dialog.item." + std::to_string(i);
         }
     }
-    // A fixed-height scroll area only for content: a plain message dialog (PlayFy's "Restart Required")
-    // would otherwise show 560 empty pixels above its buttons.
+    // A scroll area filling the panel only for content: a plain message dialog (PlayFy's "Restart Required")
+    // keeps its buttons under its text.
     const bool has_content = !body.children().empty();
-    scroll.set_height(Dim::fixed(has_content ? 560 : 0));
+    scroll.set_height(has_content ? Dim::fill() : Dim::fixed(0));
     scroll.set_visible(has_content);
     // The plugin's buttons answer, then close. Not Dialog::add_button: it dismisses before its handler
     // runs, and a dismissal not preceded by an answer is a cancel.
@@ -164,7 +167,7 @@ void PluginDialogHost::fill(Dialog &dlg, const json &d, int id) {
                                            [this, id, button, dp](Ui &u) {
                                                answer(id, {{"button", button}});
                                                dp->dismiss(u);
-                                           }, 60);
+                                           }, 84);
             pb.name = std::string("plugin.dialog.") + which;
         }
     }
@@ -204,7 +207,7 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog) {
         auto &f = parent.add<TextField>(text_of(v, "hint"));
         const bool password = v.value("input", "") == "password";
         f.set_password(password);
-        f.set_width(Dim::fixed(760));
+        f.set_width(Dim::fixed(GlassDialog::kContentWidth));
         if (!password) f.set_text(text_of(v, "value"));
         else if (bool_of(v, "hasValue", false)) f.set_placeholder("(unchanged)");
         f.set_enabled(enabled);
@@ -217,7 +220,7 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog) {
     } else if (type == "checkbox" || type == "switch" || type == "toggle") {
         auto &t = parent.add<Toggle>(text_of(v, "text"), bool_of(v, "checked", false));
         t.set_style(type == "checkbox" ? Toggle::Style::Check : Toggle::Style::Switch);
-        t.set_width(Dim::fixed(760));
+        t.set_width(Dim::fixed(GlassDialog::kContentWidth));
         t.set_enabled(enabled);
         t.name = view_name(key);
         Toggle *tp = &t;
@@ -225,7 +228,7 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog) {
     } else if (type == "button") {
         auto &b = parent.add<PillButton>(text_of(v, "text"), "", PillButton::Style::Glass, [this, dialog, key](Ui &) {
             answer(dialog, {{"click", key}});
-        }, 60);
+        }, 84);
         b.set_enabled(enabled);
         b.name = view_name(key);
     } else if (type == "space") {
