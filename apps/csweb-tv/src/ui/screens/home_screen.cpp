@@ -51,7 +51,7 @@ std::vector<Skeleton::Shape> row_shapes() {
     std::vector<Skeleton::Shape> out;
     for (int row = 0; row < 2; row++) {
         const float y = row * kShapeRowH;
-        out.push_back({{kRowLead, y + 10, 300, 36}, 14});
+        if (row > 0) out.push_back({{kRowLead, y + 10, 300, 36}, 14});  // the first says what is loading
         for (int i = 0; i < 7; i++) {
             const float x = kRowLead + i * (kPosterCell.w + PosterCard::kSpacing), top = y + 60 + kRowLead;
             out.push_back({{x, top, theme::kPosterW, theme::kPosterH}, 22});
@@ -102,11 +102,15 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     auto &buttons = hero_->add<wnk::ui::Row>(20);
     buttons.set_padding({0, 18, 0, 0});
     hero_play_ = &buttons.add<PillButton>("Details", "play", PillButton::Style::Primary, [this](Ui &ui) {
-        if (!hero_item_.url.empty()) s_.router->open_details(ui, provider_, hero_item_);
+        if (resume_hero_) open_resume(ui, 0);
+        else if (!hero_item_.url.empty()) s_.router->open_details(ui, provider_, hero_item_);
     }, theme::kPillH);
     hero_play_->name = "home.hero.open";
     hero_info_ = &buttons.add<PillButton>("Another pick", "refresh", PillButton::Style::Glass,
-                                          [this](Ui &) { pick_hero(); }, theme::kPillH);
+                                          [this](Ui &) {
+                                              keep_resume_ = false;
+                                              pick_hero();
+                                          }, theme::kPillH);
     hero_info_->name = "home.hero.another";
 
     hero_skeleton_ = &banner_->add<Skeleton>(hero_shapes());
@@ -143,18 +147,7 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     clear_resume.name = "home.resume.clear";
     resume_rail_ = &add_card_row(*content_, kResumeCell);
     resume_rail_->name = "home.resume";
-    resume_rail_->on_activate = [this](Ui &ui, size_t i) {
-        if (i >= resume_.size()) return;
-        const auto &r = resume_[i];
-        runtime::SearchResult item;
-        item.name = r.show.name;
-        item.url = r.show.url;
-        item.api_name = r.show.provider;
-        item.type = r.show.type;
-        item.poster_url = r.show.poster_url;
-        item.year = r.show.year;
-        s_.router->open_details(ui, r.show.provider, item, true);
-    };
+    resume_rail_->on_activate = [this](Ui &ui, size_t i) { open_resume(ui, i); };
     because_title_ = &row_title(*content_, "");
     because_title_->set_visible(false);
     because_rail_ = &add_card_row(*content_, kPosterCell);
@@ -174,6 +167,7 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
 
     rows_skeleton_ = &content_->add<Skeleton>(row_shapes());
     rows_skeleton_->set_width(Dim::fill()).set_height(Dim::fixed(kShapeRowH * 2));
+    rows_loading_ = &row_title(*rows_skeleton_, "");
     rows_box_ = &content_->add<Column>(8);
 
     auto &corner = layers.add<wnk::ui::Row>(28);
@@ -196,8 +190,26 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
 
 HomeScreen::~HomeScreen() { cancel_requests(); }
 
+void HomeScreen::open_resume(Ui &ui, size_t i) {
+    if (i >= resume_.size()) return;
+    const auto &r = resume_[i];
+    runtime::SearchResult item;
+    item.name = r.show.name;
+    item.url = r.show.url;
+    item.api_name = r.show.provider;
+    item.type = r.show.type;
+    item.poster_url = r.show.poster_url;
+    item.year = r.show.year;
+    s_.router->open_details(ui, r.show.provider, item, true);
+}
+
 void HomeScreen::on_show(Ui &ui) {
     MenuScreen::on_show(ui);
+    if (used_ && keep_resume_) {
+        // Back from somewhere else: from now on the hero is the source's.
+        keep_resume_ = false;
+        if (resume_hero_ && !rows_.empty()) pick_hero();
+    }
     if (!shown_) ui.focus(menu_->current());
     shown_ = true;
     refresh(ui);
@@ -244,6 +256,12 @@ void HomeScreen::update_because() {
 void HomeScreen::rebuild_resume() {
     resume_ = s_.library->get().resume_list();
     update_because();
+    if (phase_ == Phase::Loading || resume_hero_) {
+        // The library has been read, or changed under the hero.
+        if (!resume_.empty()) show_resume_hero();
+        else if (resume_hero_ && rows_.empty()) show_loading();
+        else if (resume_hero_) pick_hero();
+    }
     resume_title_->set_visible(!resume_.empty());
     resume_rail_->set_visible(!resume_.empty());
     resume_rail_->set_items(resume_.size(), [this](Ui &, size_t i) {
@@ -295,7 +313,6 @@ void HomeScreen::clear_page() {
     hero_seen_.clear();
     hero_set_ = false;
     failed_ = false;
-    art_->set_art({}, {});
 }
 
 void HomeScreen::show_loading() {
@@ -303,10 +320,38 @@ void HomeScreen::show_loading() {
     waited_ = 0;
     hero_in_ = 0;
     state_->set_visible(false);
+    rows_skeleton_->set_loading(true);
+    const std::string name = wanted_provider();
+    rows_loading_->set_text(name.empty() ? "Loading your plugins…" : "Loading " + name + "…");
+    if (!resume_.empty()) {
+        show_resume_hero();
+        return;
+    }
+    resume_hero_ = false;
     hero_->set_visible(false);
     hero_skeleton_->set_shapes(hero_shapes());
     hero_skeleton_->set_loading(true);
-    rows_skeleton_->set_loading(true);
+}
+
+void HomeScreen::show_resume_hero() {
+    const auto &r = resume_.front();
+    if (!hero_->visible()) hero_in_ = 0;
+    resume_hero_ = true;
+    state_->set_visible(false);
+    hero_skeleton_->set_loading(false);
+    hero_skeleton_->set_visible(false);
+    hero_->set_visible(true);
+    hero_title_->set_text(r.show.name);
+    const auto at = s_.library->get().view_pos(r.show.provider, r.episode.data);
+    std::string line = r.episode.name;
+    if (at && at->duration_ms > at->position_ms) {
+        if (!line.empty()) line += "  ·  ";
+        line += std::to_string(std::max<int64_t>(1, (at->duration_ms - at->position_ms) / 60000)) + " min left";
+    }
+    hero_meta_->set_text(line);
+    hero_play_->set_text("Resume");
+    hero_info_->set_visible(!rows_.empty());  // nothing to pick from yet
+    art_->set_art({}, r.show.poster_url);
 }
 
 void HomeScreen::state_text(const std::string &text, StateAction action) {
@@ -323,6 +368,8 @@ void HomeScreen::state_text(const std::string &text, StateAction action) {
 
 void HomeScreen::show_message(const std::string &text, StateAction action) {
     phase_ = Phase::Message;
+    resume_hero_ = false;
+    art_->set_art({}, {});
     hero_->set_visible(false);
     hero_skeleton_->set_loading(false);
     rows_skeleton_->set_loading(false);
@@ -413,13 +460,14 @@ void HomeScreen::load(Ui &ui, const std::string &provider) {
 }
 
 std::pair<View *, View *> HomeScreen::hero_buttons() const {
-    if (hero_->visible()) return {hero_play_, hero_info_};
+    if (hero_->visible()) return {hero_play_, hero_info_->visible() ? hero_info_ : hero_play_};
     if (!state_->visible() || !state_button_->visible()) return {nullptr, nullptr};
     return {state_button_, state_choose_->visible() ? state_choose_ : state_button_};
 }
 
 bool HomeScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
     using wnk::input::Action;
+    used_ = true;
     const auto [first, last] = hero_buttons();
     if (e.phase != wnk::input::Phase::Release && first != nullptr) {
         // The source button stands in the far corner: from the hero's buttons Up, or Right past the last.
@@ -441,7 +489,7 @@ bool HomeScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
 void HomeScreen::update(Ui &ui, float dt) {
     MenuScreen::update(ui, dt);
     // The buttons over the featured artwork take its colour.
-    const auto fill = phase_ == Phase::Ready ? glass::lighter_tone(art_->tone()) : theme::kSurfaceRaised;
+    const auto fill = hero_->visible() ? glass::lighter_tone(art_->tone()) : theme::kSurfaceRaised;
     hero_play_->set_fill(fill);
     hero_info_->set_fill(fill);
     provider_button_->set_fill(fill);
@@ -451,8 +499,11 @@ void HomeScreen::update(Ui &ui, float dt) {
     }
     if (phase_ == Phase::Loading) {
         waited_ += std::min(dt, 0.1f);
-        if (rows_.empty() && waited_ > kSlowSeconds && !state_->visible()) {
-            const std::string name = wanted_provider();
+        const std::string name = wanted_provider();
+        if (rows_.empty() && waited_ > kSlowSeconds && resume_hero_) {
+            rows_loading_->set_text(name.empty() ? "Your plugins are taking a while to load…" : name + " is taking a while to load…");
+        } else if (rows_.empty() && waited_ > kSlowSeconds && !state_->visible()) {
+            rows_loading_->set_text("");
             hero_skeleton_->set_shapes({});
             // Nothing to choose from before the first plugin is in.
             state_text(name.empty() ? "Your plugins are taking a while to load…" : name + " is taking a while to load…",
@@ -570,7 +621,9 @@ void HomeScreen::request_section(Ui &, int index) {
                 }
             }
             if (!ok && items == 0 && !*empty && error != runtime::kCancelledByApp) failed_ = true;
-            if (items > 0 && !hero_set_) pick_hero();
+            if (items > 0 && resume_hero_) hero_info_->set_visible(true);
+            if (items > 0 && resume_hero_ && keep_resume_) phase_ = Phase::Ready;
+            else if (items > 0 && !hero_set_) pick_hero();
             if (requests_.empty() && pending_.empty() && rows_.empty()) {
                 Ui *u = this->ui();
                 const bool held = u != nullptr && u->has_focus_within(state_);
@@ -634,7 +687,11 @@ void HomeScreen::show_item_as_hero(const runtime::SearchResult &item) {
 
 void HomeScreen::show_hero(const runtime::Details &d) {
     phase_ = Phase::Ready;
+    if (resume_hero_) hero_in_ = 0;  // another title in its place: fades in
+    resume_hero_ = false;
     state_->set_visible(false);
+    hero_play_->set_text("Details");
+    hero_info_->set_visible(true);
     hero_->set_visible(true);
     hero_skeleton_->set_loading(false);
     hero_title_->set_text(d.name);
@@ -690,6 +747,7 @@ void HomeScreen::open_provider_picker(Ui &ui) {
             const std::string name = value == kRandomProvider ? random_provider() : value;
             s_.settings->set(kHomeProvider, name.empty() ? std::string(kNoneProvider) : name);
             dlg->dismiss(ui);
+            keep_resume_ = false;  // the viewer asked for this source's titles
             load(ui, chosen_provider());
         };
     };

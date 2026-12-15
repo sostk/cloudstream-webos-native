@@ -37,8 +37,9 @@ start, setup and profile screens. The flows are unchanged.
   before they reach the poster.
 
 ## Home while loading (2026-12-16)
-Home keeps its layout from the start: pulsing shapes in the hero's and the rows' places until the source
-answers, "taking a while" after 10 s, and a message with Try again / Choose a source when it fails. The same
+Home keeps its layout from the start: the title watched last is the hero (Resume) while the source loads, and
+stays there at start until Another pick or the next visit; pulsing shapes stand in for the rows, and for the
+hero too when there is no history. Until the source answers it says "Loading …", "taking a while" after 10 s, and a message with Try again / Choose a source when it fails. The same
 when the source is changed or its plugin is replaced; other plugins leave Home alone. The splash waits for
 the stored plugins to be read (4 s at most). Checked on the host with the plugin runtime paused (app start,
 slow source, changed source, plugin that does not load); replacing the shown source's plugin was not run.

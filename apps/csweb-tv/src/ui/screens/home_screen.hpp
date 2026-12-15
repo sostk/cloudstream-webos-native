@@ -7,8 +7,8 @@
 //     or one after another with the provider's delay when it sets sequentialMainPage;
 //   - each section is a row; the hero shows an item picked from the shuffled, de-duplicated items,
 //     with its full details loaded (CloudStream's preview: backdrop, plot);
-//   - the hero's place is always there: pulsing shapes while the source loads (and its first rows), the
-//     featured title, or a message (no plugins, no source, a source that failed) with what to do;
+//   - the hero's place is always there: while the source loads, the title watched last (Resume), or
+//     pulsing shapes when there is none; then the source's featured title, or a message (no plugins, no source, a source that failed) with what to do;
 //   - above the provider's rows, Continue watching (HomeViewModel.getResumeWatching): the shows with
 //     an episode to resume, most recent first; choosing one opens it and resumes.
 #pragma once
@@ -73,6 +73,10 @@ class HomeScreen : public MenuScreen {
     void show_message(const std::string &text, StateAction action);
     void state_text(const std::string &text, StateAction action);
     void retry(wnk::ui::Ui &ui);
+    // The title watched last in the hero, from what the library knows of it. At start it stays when the
+    // source is ready, until Another pick or the next visit; after choosing a source, until that has one.
+    void show_resume_hero();
+    void open_resume(wnk::ui::Ui &ui, size_t i);
     void show_item_as_hero(const runtime::SearchResult &item);  // when its details do not come
     // The first and last button in the hero's place; null when there is none.
     std::pair<wnk::ui::View *, wnk::ui::View *> hero_buttons() const;
@@ -91,10 +95,13 @@ class HomeScreen : public MenuScreen {
     bool hero_set_ = false;
     Phase phase_ = Phase::Message;
     float waited_ = 0;        // seconds in this stage of loading
+    bool resume_hero_ = false, keep_resume_ = true;
+    bool used_ = false;       // a key was pressed here: the next visit is a new one
     bool failed_ = false;     // a section of this source ended in an error
     float hero_in_ = 0;       // 0..1, the featured title fading in
     runtime::SearchResult hero_asked_;  // whose details are on their way
     Skeleton *hero_skeleton_ = nullptr, *rows_skeleton_ = nullptr;
+    wnk::ui::Label *rows_loading_ = nullptr;  // "Loading <source>…", where its first row's title goes
     mutable std::mt19937 rng_{std::random_device{}()};
 
     wnk::ui::View *banner_ = nullptr;  // the featured title: artwork with hero_ over it
