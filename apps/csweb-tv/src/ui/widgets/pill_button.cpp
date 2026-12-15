@@ -58,7 +58,14 @@ PillButton &PillButton::set_icon(std::string icon) {
 
 float PillButton::text_size() const { return height_ >= 84 ? 34 : height_ >= 64 ? theme::kLabel : theme::kCaption; }
 
+PillButton &PillButton::set_max_width(float w) {
+    max_width_ = w;
+    invalidate();
+    return *this;
+}
+
 wnk::Size PillButton::measure_content(Ui &ui, wnk::Size available) {
+    if (max_width_ > 0) available.w = std::min(available.w, max_width_);
     const float icon = icon_.empty() ? 0 : height_ * 0.42f;
     if (text().empty()) return {height_, height_};
     const wnk::render::TextStyle s{ui.theme().bold, text_size(), theme::kText};

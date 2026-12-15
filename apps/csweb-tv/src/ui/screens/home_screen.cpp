@@ -146,6 +146,7 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     clock_->set_bold(true).set_font_size(34).set_align(Align::Start, Align::Center);
     provider_button_ = &corner.add<PillButton>("Source", "extensions", PillButton::Style::Glass,
                                                [this](Ui &ui) { open_provider_picker(ui); }, 76);
+    provider_button_->set_max_width(420);  // clear of the hero's poster, clock included
     provider_button_->name = "home.provider";
 
     add_menu(*s_.router, SideMenu::Item::Home);

@@ -34,7 +34,8 @@ class Backdrop : public wnk::ui::View {
 
 // The top of Home and the details pages: wide artwork at the right, from edge to edge, fading at the
 // left into a ground of the artwork's own colour (glass::artwork_tone) where the title sits. A title
-// with only a poster has the poster itself, blurred and edge to edge, behind the sharp one.
+// with only a poster has the poster itself, blurred and edge to edge, behind the sharp one; a "poster"
+// that is really a wide picture (live events, video sites) is treated as wide artwork.
 class HeroArt : public wnk::ui::View {
  public:
     HeroArt();
@@ -52,6 +53,9 @@ class HeroArt : public wnk::ui::View {
     wnk::ui::ImageView *image_;
     glass::BlurSource blur_;
     bool poster_ = false;
+    bool shape_unknown_ = false;  // a poster address whose picture has not arrived: tall or wide?
+    uint64_t old_shape_ = 0;      // the picture before it (blur_ keeps that until the new one is there)
+    float waited_ = 0;
     wnk::render::Renderer *renderer_ = nullptr;  // of wash_
     wnk::render::TextureId wash_ = wnk::render::kNoTexture;  // the blurred poster
     uint64_t wash_id_ = 0;

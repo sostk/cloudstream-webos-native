@@ -30,7 +30,11 @@ start, setup and profile screens. The flows are unchanged.
   content, tick boxes read on white, the profile's focus is an even ring.
 - The kit's SDL now carries our exported-window guard; tools/patch-legacy-sdl.py leaves it alone (both
   together broke every second TV build). Python tests: 32 run, 1 skipped.
-- Not yet run on a TV: smoothness of the hero's fade and of the side panels is unmeasured there.
+- On the LG C1 (webOS 6.5.3), 2026-12-16, package 0.10.1 over 0.10.0: profile, plugins and history kept;
+  Home, source picker, details and a live stream with the player controls checked. Menus average 16.3-16.6 ms
+  a frame with 1-4 late frames per 300; one slow frame of 80-100 ms while the app starts, cause not looked
+  into. Found there and fixed: wide pictures sent as posters now fill the hero, long source names are cut
+  before they reach the poster.
 
 ## Completed work
 - Phases 0-1: audits, TV probe, runtime evaluation, Android compat layer + csloader, plugin resources and

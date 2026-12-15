@@ -90,17 +90,18 @@ wnk::render::TextureId fade_texture(wnk::render::Renderer &r) {
     static Shared s;
     if (s.renderer == &r) return s.texture;
     // With a little noise: in steps of one alpha level a fade this wide shows as vertical bands.
-    constexpr int n = 1024, rows = 256;
+    constexpr int n = 512, rows = 128;
     std::vector<uint8_t> px(static_cast<size_t>(n) * rows * 4, 255);
     uint32_t seed = 0x2545F491u;
     auto noise = [&seed] {
         seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5;
         return static_cast<float>(seed >> 16) / 65535.0f - 0.5f;
     };
+    float level[n];
+    for (int x = 0; x < n; x++) level[x] = fade_at(x / float(n - 1)) * 255;  // no visible start or end
     for (int y = 0; y < rows; y++) {
         for (int x = 0; x < n; x++) {
-            const float t = x / float(n - 1);
-            const float a = fade_at(t) * 255;  // no visible start or end
+            const float a = level[x];
             const float grain = a > 0.5f && a < 254.5f ? (noise() + noise()) * 2.5f : 0;
             px[static_cast<size_t>(y * n + x) * 4 + 3] = static_cast<uint8_t>(std::clamp(a + grain + 0.5f, 0.0f, 255.0f));
         }
@@ -158,8 +159,13 @@ void HeroArt::drop_wash() {
 
 void HeroArt::set_art(const std::string &background_url, const std::string &poster_url) {
     const std::string &url = !background_url.empty() ? background_url : poster_url;
-    poster_ = background_url.empty();
-    if (image_->url() != url) image_->set_url(url);
+    if (image_->url() != url) {
+        image_->set_url(url);
+        poster_ = background_url.empty();
+        shape_unknown_ = poster_ && !url.empty();
+        old_shape_ = blur_.image() ? blur_.image()->id : 0;
+        waited_ = 0;
+    }
     image_->set_visible(!url.empty());
     blur_.set_url(url);
     invalidate();
@@ -168,7 +174,7 @@ void HeroArt::set_art(const std::string &background_url, const std::string &post
 void HeroArt::layout_content(Ui &ui, const wnk::Rect &c) {
     if (poster_) {
         const float h = c.h - 112, w = h / 1.5f;
-        image_->layout(ui, {c.x + c.w * 0.55f, c.y + 56, w, h});
+        image_->layout(ui, {c.x + c.w * 0.52f, c.y + 56, w, h});
     } else {
         const float x = std::floor(c.w * kPictureFrom);
         image_->layout(ui, {c.x + x, c.y, c.w - x, c.h});
@@ -177,6 +183,17 @@ void HeroArt::layout_content(Ui &ui, const wnk::Rect &c) {
 
 void HeroArt::update(Ui &ui, float dt) {
     View::update(ui, dt);
+    if (shape_unknown_) {
+        const auto &b = blur_.image();
+        waited_ += dt;
+        if (b && b->id != old_shape_) {
+            shape_unknown_ = false;
+            poster_ = b->height >= b->width;
+            invalidate();
+        } else if (waited_ > 3 && image_->state() == ImageView::State::Ready) {
+            shape_unknown_ = false;  // no small copy to tell from: shown as a poster
+        }
+    }
     const auto want = blur_.image() ? blur_.image()->tone : theme::kBackground;
     const float t = std::min(1.0f, dt * 5);
     wash_in_ = wash_ == wnk::render::kNoTexture ? 0 : std::min(1.0f, wash_in_ + dt * 4);
@@ -213,7 +230,7 @@ void HeroArt::draw(Ui &ui) {
     const wnk::Rect f = frame();
     r.fill_rect(f, ui.fade(shown_));
     const auto &b = blur_.image();
-    if (!poster_ || !image_->visible() || !b || b->width <= 0 || b->height <= 0 || f.w <= 0) {
+    if (!poster_ || shape_unknown_ || !image_->visible() || !b || b->width <= 0 || b->height <= 0 || f.w <= 0) {
         if (wash_ != wnk::render::kNoTexture) drop_wash();
         return;
     }
@@ -238,7 +255,7 @@ void HeroArt::draw(Ui &ui) {
 void HeroArt::draw_over(Ui &ui) {
     if (!image_->visible()) return;
     const wnk::Rect f = frame();
-    if (image_->state() != ImageView::State::Ready) {
+    if (image_->state() != ImageView::State::Ready || shape_unknown_) {
         ui.renderer().fill_rect(poster_ ? image_->frame() : f, ui.fade(shown_));  // no grey placeholder over the ground
     } else if (poster_) {
         // The wash is so soft that one colour per corner passes for it.

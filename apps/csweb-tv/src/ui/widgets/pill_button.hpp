@@ -25,6 +25,7 @@ class PillButton : public wnk::ui::Button {
     PillButton &set_selected(bool on);  // the chosen filter, season or tab
     PillButton &set_icon(std::string icon);
     PillButton &set_fill(wnk::render::Color c);  // at rest, instead of the theme's button colour
+    PillButton &set_max_width(float w);          // a longer text ends in an ellipsis
     PillButton &set_suffix(std::string suffix);  // drawn after the text, never cut
     bool selected() const { return selected_; }
 
@@ -35,6 +36,7 @@ class PillButton : public wnk::ui::Button {
     void draw(wnk::ui::Ui &ui) override;
 
  private:
+    float max_width_ = 0;  // 0: as wide as the text
     float text_size() const;
     Style style_;
     std::string icon_;
