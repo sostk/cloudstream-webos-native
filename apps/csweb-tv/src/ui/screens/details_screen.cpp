@@ -342,7 +342,12 @@ void DetailsScreen::show(Ui &ui) {
     status_->set_text(d.coming_soon && !episodic && d.data_url.empty() ? "Not available yet." : "");
     status_->set_visible(!status_->text().empty());
     loading_->set_visible(false);
-    if (live()) play_->set_text("Play livestream");
+    if (live()) {
+        play_->set_text("Play livestream");
+        // Only its icon: an event's picture has writing of its own, which a third long button would cover.
+        more_text_->set_text("");
+        more_text_->accessible_label = "Read more";
+    }
 
     group_row_->clear_children();
     if (episodic) {
@@ -521,7 +526,12 @@ void DetailsScreen::links_text() {
     const std::string n = std::to_string(links_.size());
     std::string text;
     if (links_request_ != 0) text = links_.empty() ? "Looking for links…" : n + " found, still looking…";
-    else if (!links_.empty()) text = n + " available";
+    else if (!links_.empty()) {
+        const auto good = static_cast<size_t>(std::count_if(links_.begin(), links_.end(), player::playable));
+        text = good == links_.size() ? n + " available"
+               : good == 0           ? n + " found, but none can play here"
+                                     : std::to_string(good) + " available, " + std::to_string(links_.size() - good) + " cannot play here";
+    }
     // "failed" is all the runtime says when loadLinks returns false: it found none.
     else if (!links_error_.empty() && links_error_ != "failed") text = "Could not load them: " + links_error_;
     else text = "None yet. Events often get theirs shortly before they start.";

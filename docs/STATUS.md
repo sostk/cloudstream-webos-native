@@ -54,6 +54,8 @@ start, setup and profile screens. The flows are unchanged.
   2 links 0.3 s after its details; one cannot play (not a web address), the other played 2.4 s after it was chosen,
   buffering once for 2.3 s at the start. Back returned to the link, then to the event on Home. Home with the full-width
   artwork drew a frame every 19-20 ms, the screen's own 50 Hz. Not tried there: movie and series pages, Resume.
+- After that check (0.10.6, built, not on the TV): the count separates links that cannot play ("4 available, 1 cannot play
+  here"), and Read more on a live page is only its icon, so it no longer covers the artwork's writing.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
