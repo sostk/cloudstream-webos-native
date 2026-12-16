@@ -60,6 +60,41 @@ final class Network {
         return changed;
     }
 
+    /** Plugins' requests report when the site answers with Cloudflare's check (SiteChecks); the answer stays as it is. */
+    static void noticeChecks() throws Exception {
+        Class<?> holder = Class.forName("com.lagradost.cloudstream3.MainActivityKt");
+        Class<?> clientType = Class.forName("okhttp3.OkHttpClient");
+        Class<?> builderType = Class.forName("okhttp3.OkHttpClient$Builder");
+        Class<?> interceptorType = Class.forName("okhttp3.Interceptor");
+        Class<?> chainType = Class.forName("okhttp3.Interceptor$Chain");
+        Method request = chainType.getMethod("request");
+        Method proceed = chainType.getMethod("proceed", Class.forName("okhttp3.Request"));
+        Method header = Class.forName("okhttp3.Response").getMethod("header", String.class);
+        Object interceptor = java.lang.reflect.Proxy.newProxyInstance(interceptorType.getClassLoader(), new Class<?>[]{interceptorType}, (self, m, args) -> {
+            switch (m.getName()) {
+                case "intercept": break;
+                case "equals": return self == args[0];
+                case "hashCode": return System.identityHashCode(self);
+                default: return "SiteChecks";
+            }
+            Object response;
+            try {
+                response = proceed.invoke(args[0], request.invoke(args[0]));
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw e.getCause();  // the plugin's own IOException
+            }
+            org.csweb.compat.SiteChecks.answered((String) header.invoke(response, "cf-mitigated"));
+            return response;
+        });
+        for (String getter : new String[]{"getApp", "getInsecureApp"}) {
+            Object requests = holder.getMethod(getter).invoke(null);
+            if (requests == null) continue;
+            Object builder = clientType.getMethod("newBuilder").invoke(requests.getClass().getMethod("getBaseClient").invoke(requests));
+            builderType.getMethod("addInterceptor", interceptorType).invoke(builder, interceptor);
+            requests.getClass().getMethod("setBaseClient", clientType).invoke(requests, builderType.getMethod("build").invoke(builder));
+        }
+    }
+
     /** WebView pages look names up with the same resolver; null: the system's. */
     private static void webViewsToo(Object dns, Class<?> dnsType) throws Exception {
         Method lookup = dnsType.getMethod("lookup", String.class);

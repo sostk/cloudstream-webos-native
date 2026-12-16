@@ -189,6 +189,11 @@ public final class Main {
         } catch (Throwable t) {
             error("init:tls", t);
         }
+        try {
+            Network.noticeChecks();
+        } catch (Throwable t) {
+            error("init:checks", t);
+        }
         // As CloudStreamApp.onCreate: the context WebViewResolver makes its WebView with. The library holds it
         // weakly, so it is kept here.
         try {
