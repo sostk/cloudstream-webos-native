@@ -254,4 +254,9 @@ public class View {
     <T extends View> T findViewWithTagTraversal(Object tag) {
         return tag.equals(this.tag) ? (T) this : null;
     }
+
+    /** Nothing is laid out: views are descriptions (above), and WebView pages have a size of their own. */
+    public void layout(int l, int t, int r, int b) {}
+
+    public void measure(int widthMeasureSpec, int heightMeasureSpec) {}
 }
