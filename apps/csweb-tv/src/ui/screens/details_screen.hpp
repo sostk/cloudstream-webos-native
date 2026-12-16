@@ -34,6 +34,7 @@ class DetailsScreen : public wnk::ui::Screen {
     DetailsScreen(app::Services &s, std::string provider, runtime::SearchResult item, bool resume = false);
     ~DetailsScreen() override;
     void on_show(wnk::ui::Ui &ui) override;
+    bool on_action(wnk::ui::Ui &ui, const wnk::input::ActionEvent &e) override;
 
  protected:
     void update(wnk::ui::Ui &ui, float dt) override;
@@ -94,6 +95,7 @@ class DetailsScreen : public wnk::ui::Screen {
     wnk::ui::Column *content_ = nullptr;
     wnk::ui::Label *title_ = nullptr, *meta_ = nullptr, *tags_ = nullptr, *plot_ = nullptr, *status_ = nullptr;
     PillButton *play_ = nullptr, *resume_ = nullptr, *bookmark_ = nullptr;
+    PillButton *back_ = nullptr;  // top left; never where the page starts
     PillButton *more_text_ = nullptr, *retry_ = nullptr;
     WatchProgress *progress_ = nullptr;
     PillButton *loading_ = nullptr;  // stands where Play will be until the details arrive (issue #26)

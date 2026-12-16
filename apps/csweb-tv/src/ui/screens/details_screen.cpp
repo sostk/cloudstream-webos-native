@@ -133,6 +133,11 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
     more_text_ = &buttons.add<PillButton>("Read more", "more", PillButton::Style::Glass, [this](Ui &ui) { read_plot(ui); }, kActionH);
     more_text_->name = "details.more_text";
     more_text_->set_visible(false);
+    auto &corner = hero.add<wnk::ui::Row>(0);
+    corner.set_padding({14, 40, 0, 0});  // in the margin: a long title takes the whole height beside it
+    back_ = &corner.add<PillButton>("", "back", PillButton::Style::Glass, [this](Ui &ui) { s_.router->back(ui); }, 64);
+    back_->accessible_label = "Back";
+    back_->name = "details.back";
     library_sub_ = s_.library->changed.subscribe([this] { refresh_library(); });
 
     content_ = &page.add<Column>(8);
@@ -226,7 +231,7 @@ void DetailsScreen::update(Ui &ui, float dt) {
                          plot_text_.compare(plot_text_.size() - 3, 3, "…") != 0;
         if (cut != more_text_->visible()) more_text_->set_visible(cut);
     }
-    for (PillButton *b : {play_, resume_, retry_, bookmark_, more_text_, loading_}) b->set_fill(theme::kGlassFill);
+    for (PillButton *b : {play_, resume_, retry_, bookmark_, more_text_, loading_, back_}) b->set_fill(theme::kGlassFill);
 }
 
 void DetailsScreen::show_text() {
@@ -257,12 +262,25 @@ void DetailsScreen::read_plot(Ui &ui) {
 
 void DetailsScreen::on_show(Ui &ui) {
     Screen::on_show(ui);
+    if (ui.is_focused(back_)) ui.focus(bookmark_);  // the first control on the page, but not the one to start on
     // What was watched may have turned Resume into Play, or the other way round.
     focus_play_ = std::exchange(from_play_, false);
     if (!loaded_ && request_ == 0) load(ui);
     // Back from the player: the links may be incomplete (it took over looking) or too old.
     else if (loaded_ && links_box_->visible() && links_request_ == 0 && (!links_complete_ || library::now_ms() - links_ms_ > kLinksMs))
         load_links();
+}
+
+bool DetailsScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
+    // Left from the first of the title's buttons: to Back, not down to the row whose cards begin further left.
+    if (e.action == wnk::input::Action::Left && e.phase != wnk::input::Phase::Release) {
+        for (const auto &b : bookmark_->parent()->children()) {
+            if (!b->visible() || !b->focusable()) continue;
+            if (ui.is_focused(b.get())) return ui.focus(back_);
+            break;
+        }
+    }
+    return Screen::on_action(ui, e);
 }
 
 void DetailsScreen::load(Ui &) {

@@ -96,7 +96,10 @@ a timeline.
 - Home's source picker: narrower, slim rows, type filters on one line, pinned sources first (CloudStream's
   `pinnedProviders`; Right on a row reaches its pin, as the kit gives no key release for a hold), letters to jump by from
   12 sources on (Left), CH up and down by pages. Dialogs that only ask stand in the middle of the screen. Checked on the
-  PC with the real PlayZTV plugin, the long list with 47 made-up entries; CH keys not tried. In 0.10.12, not yet on the TV.
+  PC with the real PlayZTV plugin, the long list with 47 made-up entries; CH keys not tried. In 0.10.12, installed on the LG C1
+  2026-12-16, not tried there.
+- Title page: a round Back button in the top left margin (Up, or Left from the first button); the page still starts on
+  Play or Resume. Checked on the PC; after 0.10.12.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
