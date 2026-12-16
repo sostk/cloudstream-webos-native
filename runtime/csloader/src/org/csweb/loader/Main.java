@@ -189,6 +189,14 @@ public final class Main {
         } catch (Throwable t) {
             error("init:tls", t);
         }
+        // As CloudStreamApp.onCreate: the context WebViewResolver makes its WebView with. The library holds it
+        // weakly, so it is kept here.
+        try {
+            libraryContext = new HeadlessContext(data, "com.lagradost.cloudstream3");
+            Class.forName("com.lagradost.api.ContextHelper_androidKt").getMethod("setContext", Object.class).invoke(null, libraryContext);
+        } catch (Throwable t) {
+            error("init:context", t);
+        }
         // CloudStream's OkHttpInitializer (androidx.startup): OkHttp's Android build reads its Public
         // Suffix List through the application context's assets; without it DnsOverHttps and cookie
         // domains fail ("Unable to load PublicSuffixDatabase.list resource").
@@ -256,6 +264,8 @@ public final class Main {
         android.app.Activity activity = activityType == null ? null : HeadlessActivities.create(activityType, app);
         return loadPluginWith(file, data, hash, activityType, loader, manifest, pluginClass, app, activity, firstPass);
     }
+
+    private static HeadlessContext libraryContext;
 
     /** Plugin constructors: shared; a constructor that sees CommonActivity.activity runs alone (construct). */
     private static final java.util.concurrent.locks.ReentrantReadWriteLock CONSTRUCTION =
