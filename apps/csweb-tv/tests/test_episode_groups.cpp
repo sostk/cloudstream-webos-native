@@ -76,3 +76,24 @@ TEST("opens_on_season_one_not_on_the_specials") {
     const std::map<EpisodeGroup, std::vector<Episode>> none;
     CHECK(first_group(none) == none.end());
 }
+
+TEST("a_film_sent_as_episodes_is_one_film") {
+    Details d;
+    d.type = "Movie";
+    d.episodes = {ep(1, 2), ep(1, 1)};
+    d.episodes[0].data = "second";
+    d.episodes[1].data = "film";
+    Details series = d;
+    use_movie(d);
+    CHECK(d.episodes.empty());
+    CHECK_EQ(d.data_url, std::string("film"));
+    series.type = "TvSeries";
+    use_movie(series);
+    CHECK_EQ(series.episodes.size(), size_t{2});
+    CHECK(series.data_url.empty());
+    Details plain;  // an ordinary film keeps its own address
+    plain.type = "Movie";
+    plain.data_url = "own";
+    use_movie(plain);
+    CHECK_EQ(plain.data_url, std::string("own"));
+}

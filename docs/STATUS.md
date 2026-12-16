@@ -54,11 +54,17 @@ start, setup and profile screens. The flows are unchanged.
   2 links 0.3 s after its details; one cannot play (not a web address), the other played 2.4 s after it was chosen,
   buffering once for 2.3 s at the start. Back returned to the link, then to the event on Home. Home with the full-width
   artwork drew a frame every 19-20 ms, the screen's own 50 Hz. Not tried there: movie and series pages, Resume.
-- After that check (0.10.6, built, not on the TV): the count separates links that cannot play ("4 available, 1 cannot play
+- After that check (0.10.6): the count separates links that cannot play ("4 available, 1 cannot play
   here"), and Read more on a live page is only its icon, so it no longer covers the artwork's writing.
 - The link that could not play was a placeholder: PlayZTV's server gives "Ok" instead of an address, for 36 of 214
   links (35 of 66 events, PlayZTVProvider v49 run unmodified on the PC). A live page no longer lists links with no
   address; the player's Sources shows them as "no stream address" when it loads the links itself.
+- 0.10.6 installed and checked on the LG C1 (2026-12-16): a live event with a placeholder listed only its real link, one
+  with nothing else said "None yet"; a series resumed at the right episode with subtitles and Back returned to Resume;
+  series and movie pages opened; about 20 ms per frame. A movie was not played on the TV.
+- Found there, fixed in 0.10.7 (built, not on the TV): a film that its plugin sends as a series of one episode said
+  "Play E1" and listed that episode; it is now one film, as in CloudStream (`getMovie`). The selected frame of a poster
+  with no title ends at the picture.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu

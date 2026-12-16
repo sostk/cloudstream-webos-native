@@ -52,4 +52,16 @@ std::map<EpisodeGroup, std::vector<Episode>>::const_iterator first_group(
     });
 }
 
+bool is_movie_type(const std::string &type) {
+    return type == "Movie" || type == "AnimeMovie" || type == "Live" || type == "Torrent" || type == "Video";
+}
+
+void use_movie(Details &d) {
+    if (!is_movie_type(d.type) || d.episodes.empty()) return;
+    d.data_url = std::min_element(d.episodes.begin(), d.episodes.end(), [](const Episode &a, const Episode &b) {
+        return a.season * 10000 + a.episode < b.season * 10000 + b.episode;
+    })->data;
+    d.episodes.clear();
+}
+
 }  // namespace csweb::runtime

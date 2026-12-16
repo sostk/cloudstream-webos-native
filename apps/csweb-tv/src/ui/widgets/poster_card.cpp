@@ -72,8 +72,10 @@ void PosterCard::draw(Ui &ui) {
     const wnk::Rect f = frame();
     // From the picture's edges out to the whole card, and a little past it.
     const float in = kPad - grow_.value * 1.3f;
-    const wnk::Rect last = (subtitle_->text().empty() ? title_ : subtitle_)->frame();
-    ui.renderer().fill_rect({f.x + in, f.y + in, f.w - in * 2, last.y + last.h + kPad + 2 - f.y - in * 2}, ui.fade(theme::kFocusFill.with_alpha(lit())), 36);
+    // With nothing written under it, the card ends at the picture.
+    const bool bare = title_->text().empty() && subtitle_->text().empty() && progress_ < 0;
+    const wnk::Rect last = bare ? image_->frame() : (subtitle_->text().empty() ? title_ : subtitle_)->frame();
+    ui.renderer().fill_rect({f.x + in, f.y + in, f.w - in * 2, last.y + last.h + kPad + (bare ? 0 : 2) - f.y - in * 2}, ui.fade(theme::kFocusFill.with_alpha(lit())), 36);
 }
 
 void PosterCard::draw_over(Ui &ui) {

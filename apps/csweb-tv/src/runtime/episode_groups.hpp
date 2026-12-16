@@ -34,4 +34,9 @@ std::vector<EpisodeRange> episode_ranges(const std::vector<Episode> &episodes, i
 std::map<EpisodeGroup, std::vector<Episode>>::const_iterator first_group(
     const std::map<EpisodeGroup, std::vector<Episode>> &groups, int season = 1);
 
+// TvType.isMovieType. Some plugins send a film as a series of one episode (CNCVerse's Netflix); like
+// CloudStream (ResultViewModel2.getMovie), its first episode is then the film and none are listed.
+bool is_movie_type(const std::string &type);
+void use_movie(Details &d);
+
 }  // namespace csweb::runtime

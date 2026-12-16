@@ -317,6 +317,7 @@ std::string DetailsScreen::group_label(const runtime::EpisodeGroup &g) const {
 }
 
 void DetailsScreen::show(Ui &ui) {
+    runtime::use_movie(details_);
     const runtime::Details &d = details_;
     if (present(d.name)) title_->set_text(d.name);
     std::string meta;
