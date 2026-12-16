@@ -2,7 +2,8 @@
 
 Status: 2026-12-09. 64-bit only version (2026-12-07) and combined version (2026-12-09): tested on the
 host and on the LG C1 (webOS 6.5.3), the 32-bit path and the fallback libcurl through the test overrides
-below. Not yet run on a TV with a 32-bit kernel.
+below. 2026-12-17: the released 0.11.0 reported by the owner to fetch the right runtime on the C1
+and, in a VM with an older webOS, the 32-bit one. Not yet run on a physical TV with a 32-bit kernel.
 
 Releases carry three packages:
 
@@ -150,12 +151,14 @@ removes the staging folder.
 
 ## Not done / open
 
-- A real 32-bit TV still needs a tester; the C1 covered the armv7 path on its 64-bit kernel.
+- A real 32-bit TV still needs a tester; the C1 covered the armv7 path on its 64-bit kernel, and the owner's VM with
+  an older webOS (version not recorded) chose and downloaded `runtime-armv7` (0.11.0, 2026-12-17). Whether plugins
+  loaded and video played in the VM is not recorded.
 - aarch64: give the plugin compiler the boot class path, as on armv7 (the `dex2oat` failures above),
   then measure plugin load times on the TV.
 
-- Not tested: a download from the real GitHub release URL (it redirects to a CDN), a TV with a
-  32-bit kernel, or an install in `/media/cryptofs`.
+- The download from the real GitHub release URL works (0.11.0, the owner's C1 and VM, 2026-12-17).
+- Not tested: a physical TV with a 32-bit kernel, or an install in `/media/cryptofs`.
 - The Homebrew Channel manifest still points at the full package. The slim package is an extra
   release asset.
 - The full and legacy packages always carry their runtimes. `CSWEB_RUNTIME_DOWNLOAD` with
