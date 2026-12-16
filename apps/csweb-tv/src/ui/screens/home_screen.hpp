@@ -42,6 +42,8 @@ class HomeScreen : public MenuScreen {
     void on_show(wnk::ui::Ui &ui) override;
 
  protected:
+    void focus_page(wnk::ui::Ui &ui) override { focus_start(ui); }
+    void slide_page(float x) override;  // the text and rows, not the artwork
     void update(wnk::ui::Ui &ui, float dt) override;
     bool on_action(wnk::ui::Ui &ui, const wnk::input::ActionEvent &e) override;
 
@@ -70,6 +72,7 @@ class HomeScreen : public MenuScreen {
     // The page the source had last time, under the hero; false when there is none (any more).
     bool show_kept_page();
     void show_kept_hero();
+    void focus_start(wnk::ui::Ui &ui);  // Resume, or whatever the hero offers
     void finish_page();  // the source has answered everything: kept rows it did not send go
     void keep_page();
     // The source whose rows are shown: chosen but not loaded yet, or provider_.
@@ -135,6 +138,8 @@ class HomeScreen : public MenuScreen {
     wnk::ui::Column *content_ = nullptr;
     wnk::ui::Column *hero_ = nullptr;
     wnk::ui::Label *hero_title_ = nullptr, *hero_meta_ = nullptr;
+    class Progress;
+    Progress *hero_progress_ = nullptr;  // how far the title to resume has been watched
     PillButton *hero_play_ = nullptr, *hero_info_ = nullptr;
     runtime::SearchResult hero_item_;
     wnk::ui::Column *state_ = nullptr;

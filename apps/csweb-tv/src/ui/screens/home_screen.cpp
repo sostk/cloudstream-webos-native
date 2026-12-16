@@ -33,17 +33,21 @@ namespace {
 constexpr const char *kCat = "csweb";
 constexpr wnk::Size kPosterCell = PosterCard::cell(theme::kPosterW, theme::kPosterH);
 constexpr wnk::Size kStillCell = PosterCard::cell(theme::kStillW, theme::kStillH);
-constexpr wnk::Size kResumeCell = PosterCard::cell(theme::kStillW, theme::kStillH, true);
+constexpr wnk::Size kResumeCell = PosterCard::cell(theme::kStillW, theme::kStillH);
 constexpr float kStillAspect = theme::kStillH / theme::kStillW;
-constexpr float kBannerH = 580;   // the featured title, edge to edge at the top
+constexpr float kBannerH = 676;   // the featured title, edge to edge at the top
+constexpr float kArtH = 800;      // its artwork, fading out under the first row
+constexpr float kHeroFoot = 36;   // under the hero's buttons
 constexpr float kSlowSeconds = 10;     // after this a loading source says so and offers another
 constexpr float kHeroWaitSeconds = 8;  // a featured title's details, once there are rows
 
 // The featured title's shape: name, line of facts, two buttons.
 std::vector<Skeleton::Shape> hero_shapes() {
     const float x = theme::kContentX;
-    return {{{x, 170, 620, 92}, 26}, {{x, 290, 380, 36}, 14}, {{x, 368, 220, theme::kPillH}, 30}, {{x + 240, 368, 290, theme::kPillH}, 30}};
+    return {{{x, 350, 700, 108}, 28}, {{x, 484, 430, 38}, 18}, {{x, 552, 240, theme::kPillH}, 44}, {{x + 260, 552, 310, theme::kPillH}, 44}};
 }
+
+std::string type_name(const std::string &type) { return type == "TvSeries" ? "Series" : type == "AnimeMovie" ? "Anime movie" : type; }
 
 // Two rows of posters with their titles.
 constexpr float kShapeRowH = 60 + PosterCard::row_height(kPosterCell);
@@ -70,6 +74,36 @@ Label &row_title(View &to, const std::string &text) {
 }
 }  // namespace
 
+// The bar under the title to resume, and the time left beside it.
+class HomeScreen::Progress : public wnk::ui::Row {
+ public:
+    Progress() : Row(22) {
+        bar_ = &add<View>();
+        bar_->set_size(kW, 8);
+        bar_->set_align(Align::Start, Align::Center);
+        left_ = &add<Label>("");
+        left_->set_font_size(theme::kCaption).set_color(theme::kTextSecondary).set_align(Align::Start, Align::Center);
+    }
+    void show(float part, const std::string &left) {
+        part_ = std::clamp(part, 0.0f, 1.0f);
+        left_->set_text(left);
+        set_visible(true);
+    }
+
+ protected:
+    void draw_over(Ui &ui) override {
+        const wnk::Rect b = bar_->frame();
+        ui.renderer().fill_rect(b, ui.fade(wnk::render::kWhite.with_alpha(0.3f)), b.h / 2);
+        ui.renderer().fill_rect({b.x, b.y, std::max(b.h, b.w * part_), b.h}, ui.fade(theme::kAccent), b.h / 2);
+    }
+
+ private:
+    static constexpr float kW = 420;
+    View *bar_;
+    Label *left_;
+    float part_ = 0;
+};
+
 HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     name = "home";
     auto &scroll = add<ScrollView>();
@@ -84,23 +118,25 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     banner_ = &page.add<View>();
     banner_->set_width(Dim::fill()).set_height(Dim::fixed(kBannerH));
     art_ = &banner_->add<HeroArt>();
-    art_->set_width(Dim::fill()).set_height(Dim::fill());
-    hero_ = &banner_->add<Column>(18);
-    hero_->set_width(Dim::fixed(theme::kContentX + 760)).set_height(Dim::fill());
-    hero_->set_padding({theme::kContentX, 0, 0, 0});
-    hero_->set_align(Align::Start, Align::Center);
-    hero_->set_justify(Align::Center);
+    art_->set_width(Dim::fill()).set_height(Dim::fixed(kArtH));
+    hero_ = &banner_->add<Column>(20);
+    hero_->set_width(Dim::fixed(theme::kContentX + 900)).set_height(Dim::fill());
+    hero_->set_padding({theme::kContentX, 0, 0, kHeroFoot});
+    hero_->set_align(Align::Start, Align::Start);
+    hero_->set_justify(Align::End);
 
     content_ = &page.add<Column>(8);
     content_->set_width(Dim::fill());
-    content_->set_padding({theme::kContentX - kRowLead, 22, 0, 60});
+    content_->set_padding({theme::kContentX - kRowLead, 10, 0, 60});
 
     hero_title_ = &hero_->add<Label>("", TextRole::Title);
-    hero_title_->set_font_size(theme::kHero).set_bold(true).set_max_lines(2);
+    hero_title_->set_font_size(118).set_bold(true).set_max_lines(2);
     hero_meta_ = &hero_->add<Label>("");
-    hero_meta_->set_font_size(34);
+    hero_meta_->set_font_size(36);
+    hero_progress_ = &hero_->add<Progress>();
+    hero_progress_->set_visible(false);
     auto &buttons = hero_->add<wnk::ui::Row>(20);
-    buttons.set_padding({0, 18, 0, 0});
+    buttons.set_padding({0, 14, 0, 0});
     hero_play_ = &buttons.add<PillButton>("Details", "play", PillButton::Style::Primary, [this](Ui &ui) {
         if (resume_hero_) open_resume(ui, library::first_resumable(resume_));
         else if (!hero_item_.url.empty()) s_.router->open_details(ui, rows_source(), hero_item_);
@@ -112,15 +148,16 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
                                               pick_hero();
                                           }, theme::kPillH);
     hero_info_->name = "home.hero.another";
+    hero_play_->set_fill(theme::kGlassFill);
+    hero_info_->set_fill(theme::kGlassFill);
 
     hero_skeleton_ = &banner_->add<Skeleton>(hero_shapes());
-    hero_skeleton_->set_ground(true);
     hero_skeleton_->set_width(Dim::fill()).set_height(Dim::fill());
 
     state_ = &banner_->add<Column>(28);
     state_->set_width(Dim::fixed(theme::kContentX + 1060)).set_height(Dim::fill());
-    state_->set_padding({theme::kContentX, 60, 0, 0});
-    state_->set_justify(Align::Center);
+    state_->set_padding({theme::kContentX, 0, 0, kHeroFoot});
+    state_->set_justify(Align::End);
     state_text_ = &state_->add<Label>("", TextRole::Title);
     state_text_->set_bold(true).set_max_lines(4);
     auto &state_buttons = state_->add<wnk::ui::Row>(20);
@@ -136,7 +173,7 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
 
     resume_title_ = &content_->add<wnk::ui::Row>(20);
     row_title(*resume_title_, "Continue watching").set_align(Align::Start, Align::Center);
-    auto &clear_resume = resume_title_->add<PillButton>("Clear history", "trash", PillButton::Style::Glass,
+    auto &clear_resume = resume_title_->add<PillButton>("Clear history", "trash", PillButton::Style::Ghost,
                                                         [this](Ui &ui) {
         // The row goes away with its button: keep focus near it, not on the profile button.
         confirm_clear_watch_history(ui, s_, [this](Ui &u) {
@@ -161,7 +198,10 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
         Ui *u = this->ui();
         if (u == nullptr) return;
         refresh(*u);
-        if (s_.router->nav().top() == this) u->focus(menu_->current());
+        if (s_.router->nav().top() == this) {
+            used_ = false;
+            focus_start(*u);
+        }
     });
     rebuild_resume();
 
@@ -170,17 +210,17 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     rows_loading_ = &row_title(*rows_skeleton_, "");
     rows_box_ = &content_->add<Column>(8);
 
-    auto &corner = layers.add<wnk::ui::Row>(28);
+    auto &corner = layers.add<wnk::ui::Row>(14);
     corner.set_align(Align::End, Align::Start);
-    corner.set_padding({0, theme::kSafeTop, 56, 0});
+    corner.set_padding({0, 30, 36, 0});
     clock_ = &corner.add<Label>("");
     clock_->set_bold(true).set_font_size(34).set_align(Align::Start, Align::Center);
-    provider_button_ = &corner.add<PillButton>("Source", "extensions", PillButton::Style::Glass,
+    provider_button_ = &corner.add<PillButton>("Source", "extensions", PillButton::Style::Ghost,
                                                [this](Ui &ui) { open_provider_picker(ui); }, 76);
     provider_button_->set_max_width(420);  // clear of the hero's poster, clock included
     provider_button_->name = "home.provider";
 
-    add_menu(*s_.router, SideMenu::Item::Home);
+    add_menu(*s_.router, SideMenu::Item::Home).shade = true;
     show_loading();
 
     pages_sub_ = s_.home_pages_loaded.subscribe([this] {
@@ -213,9 +253,20 @@ void HomeScreen::on_show(Ui &ui) {
         keep_resume_ = false;
         if (resume_hero_ && fresh_) pick_hero();
     }
-    if (!shown_) ui.focus(menu_->current());
+    const bool first = !shown_;
     shown_ = true;
     refresh(ui);
+    if (first) focus_start(ui);
+}
+
+void HomeScreen::focus_start(Ui &ui) {
+    View *at = hero_buttons().first;
+    ui.focus(at != nullptr ? at : provider_button_);  // until the hero has something (update())
+}
+
+void HomeScreen::slide_page(float x) {
+    for (View *v : {static_cast<View *>(hero_), static_cast<View *>(hero_skeleton_), static_cast<View *>(state_), static_cast<View *>(content_)})
+        v->set_translation({x, 0});
 }
 
 void HomeScreen::update_because() {
@@ -275,7 +326,7 @@ void HomeScreen::rebuild_resume() {
         else if (line.empty() && at && at->duration_ms > at->position_ms)
             line = std::to_string(std::max<int64_t>(1, (at->duration_ms - at->position_ms) / 60000)) + " min left";
         auto card = std::make_unique<PosterCard>(r.show.name, r.show.poster_url, line, kStillAspect);
-        card->set_progress(r.show.live() ? -1 : at ? library::visual_progress(*at) : 0);
+        card->set_seen(r.show.live() ? -1 : at ? library::visual_progress(*at) : 0);
         return card;
     });
 }
@@ -417,11 +468,16 @@ void HomeScreen::show_resume_hero() {
     hero_title_->set_text(r.show.name);
     const auto at = s_.library->get().view_pos(r.show.provider, r.episode.data);
     std::string line = r.episode.name;
-    if (at && at->duration_ms > at->position_ms) {
+    for (const std::string &s : {type_name(r.show.type), r.show.year > 0 ? std::to_string(r.show.year) : std::string()}) {
+        if (s.empty()) continue;
         if (!line.empty()) line += "  ·  ";
-        line += std::to_string(std::max<int64_t>(1, (at->duration_ms - at->position_ms) / 60000)) + " min left";
+        line += s;
     }
     hero_meta_->set_text(line);
+    if (at && at->duration_ms > at->position_ms)
+        hero_progress_->show(library::visual_progress(*at),
+                             std::to_string(std::max<int64_t>(1, (at->duration_ms - at->position_ms) / 60000)) + " min left");
+    else hero_progress_->set_visible(false);
     hero_play_->set_text("Resume");
     hero_info_->set_visible(fresh_);  // nothing to pick from yet
     art_->set_art({}, r.show.poster_url);
@@ -574,11 +630,7 @@ bool HomeScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
 
 void HomeScreen::update(Ui &ui, float dt) {
     MenuScreen::update(ui, dt);
-    // The buttons over the featured artwork take its colour.
-    const auto fill = hero_->visible() ? glass::lighter_tone(art_->tone()) : theme::kSurfaceRaised;
-    hero_play_->set_fill(fill);
-    hero_info_->set_fill(fill);
-    provider_button_->set_fill(fill);
+    if (!used_ && ui.is_focused(provider_button_) && hero_buttons().first != nullptr) focus_start(ui);
     if (hero_->visible()) {
         hero_in_ = std::min(1.0f, hero_in_ + dt * 4);
         hero_->set_opacity(hero_in_);
@@ -800,6 +852,7 @@ void HomeScreen::show_hero(const runtime::Details &d) {
     resume_hero_ = false;
     state_->set_visible(false);
     hero_play_->set_text("Details");
+    hero_progress_->set_visible(false);
     hero_info_->set_visible(true);
     hero_->set_visible(true);
     hero_skeleton_->set_loading(false);
@@ -810,7 +863,7 @@ void HomeScreen::show_hero(const runtime::Details &d) {
         if (!meta.empty()) meta += "  ·  ";
         meta += s;
     };
-    add(d.type == "TvSeries" ? "Series" : d.type == "AnimeMovie" ? "Anime movie" : d.type);
+    add(type_name(d.type));
     if (d.year > 0) add(std::to_string(d.year));
     if (d.duration > 0) add(std::to_string(d.duration) + " min");
     if (!d.score.empty() && d.score != "null") add("★ " + d.score);

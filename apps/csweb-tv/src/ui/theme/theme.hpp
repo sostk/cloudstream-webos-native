@@ -16,13 +16,15 @@ wnk::render::Color avatar_colour(int index);
 using wnk::render::Color;
 
 // Colour roles
-inline constexpr Color kBackground = Color::hex(0x24262CFF);
-inline constexpr Color kMenu = Color::hex(0x191B20FF);          // the side menu, side panels
-inline constexpr Color kGlass = Color::hex(0x191B20F2);         // panels over artwork or video
+inline constexpr Color kBackground = Color::hex(0x15161AFF);
+inline constexpr Color kMenu = Color::hex(0x202228FF);          // toasts
+inline constexpr Color kScrim = Color::hex(0x0D0E12FF);         // over artwork, behind text and the side menu
+inline constexpr Color kGlassFill = Color::hex(0xFFFFFF2B);     // buttons and the current menu item over artwork
+inline constexpr Color kGlass = Color::hex(0x202228F2);         // panels over artwork or video
 inline constexpr Color kGlassBorder = Color::hex(0xFFFFFF00);
 inline constexpr Color kSurface = Color::hex(0x31343CFF);       // rows
 inline constexpr Color kSurfaceRaised = Color::hex(0x41454FFF); // buttons, chips, the current menu item
-inline constexpr Color kPanel = Color::hex(0x191B20FF);         // side sheets, dialogs
+inline constexpr Color kPanel = Color::hex(0x202228FF);         // side sheets, dialogs
 inline constexpr Color kText = Color::hex(0xFFFFFFFF);
 inline constexpr Color kTextSecondary = Color::hex(0xDDE0E6FF);
 inline constexpr Color kTextMuted = Color::hex(0xDDE0E6FF);
@@ -43,8 +45,8 @@ inline constexpr float kHero = 104, kDisplay = 76, kTitle = 52, kHeadline = 42, 
 // Layout
 inline constexpr float kSafeX = 96;        // horizontal safe margin (overscan)
 inline constexpr float kSafeTop = 44;
-inline constexpr float kMenuW = 200;       // the side menu of the main screens
-inline constexpr float kContentX = 236;    // where content starts beside the menu
+inline constexpr float kMenuW = 128;       // the side menu of the main screens, closed
+inline constexpr float kContentX = 160;    // where content starts beside the menu
 inline constexpr float kPillH = 88;
 inline constexpr float kRadius = 26;
 inline constexpr float kPosterW = 250, kPosterH = 375;   // 2:3 poster cards

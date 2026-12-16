@@ -36,6 +36,15 @@ start, setup and profile screens. The flows are unchanged.
   into. Found there and fixed: wide pictures sent as posters now fill the hero, long source names are cut
   before they reach the poster.
 
+## New hero and side menu (2026-12-16)
+From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
+and fades into the page; a poster-only title has its poster blurred over all of it and sharp at the right; wide
+posters stand whole at the right. The menu has no panel: icons only, and while it has focus it opens with names
+and the page moves aside. Home starts on Resume, and the other tabs on their first control. The page is darker
+(#15161A), buttons are round. Switches that are off show their track. Screenshots made with sample titles:
+evidence/app-host/20261216-hero (home-wide-poster and menu-open predate the softer poster shadow and
+thinner card bars). ctest 145/145, package 0.10.5 built. Not yet on the TV: frame rate there with the full-width artwork.
+
 ## Home remembers each source's last page (2026-12-16)
 The rows and featured title of the four sources used last are kept (library/home_pages: names, addresses and
 posters; 12 rows of 20; live titles 3 hours, the rest 7 days) and shown at once at start and when a source is

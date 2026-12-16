@@ -29,7 +29,7 @@ bool present(const std::string &s) { return !s.empty() && s != "null"; }
 
 namespace {
 constexpr float kActionH = theme::kPillH;  // Play, Resume and the library button (issue #26: 72 read small on a TV)
-constexpr float kHeroH = 600;
+constexpr float kHeroH = 660;
 constexpr float kStillW = 400, kStillH = 208;
 constexpr wnk::Size kEpisodeCell = PosterCard::cell(kStillW, kStillH);
 constexpr wnk::Size kPosterCell = PosterCard::cell(theme::kPosterW, theme::kPosterH);
@@ -55,7 +55,7 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
     auto &hero = page.add<View>();
     hero.set_width(Dim::fill()).set_height(Dim::fixed(kHeroH));
     art_ = &hero.add<HeroArt>();
-    art_->set_width(Dim::fill()).set_height(Dim::fill());
+    art_->set_width(Dim::fill()).set_height(Dim::fixed(kHeroH + 140));  // its foot runs under the rows
     art_->set_art({}, item_.poster_url);
     auto &head = hero.add<Column>(14);
     head.set_width(Dim::fixed(theme::kSafeX + 900)).set_height(Dim::fill());
@@ -142,8 +142,7 @@ DetailsScreen::~DetailsScreen() {
 
 void DetailsScreen::update(Ui &ui, float dt) {
     Screen::update(ui, dt);
-    const auto fill = glass::lighter_tone(art_->tone());
-    for (PillButton *b : {play_, resume_, bookmark_, loading_}) b->set_fill(fill);
+    for (PillButton *b : {play_, resume_, bookmark_, loading_}) b->set_fill(theme::kGlassFill);
 }
 
 void DetailsScreen::show_synopsis(size_t i) {

@@ -12,7 +12,7 @@ using namespace wnk::ui;
 
 namespace {
 constexpr float kGrow = 6;  // a focused button reaches this far outside its frame
-float corner(float height) { return std::min(30.0f, height * 0.4f); }
+float corner(float height) { return std::min(44.0f, height * 0.5f); }
 }  // namespace
 
 PillButton::PillButton(std::string text, std::string icon, Style style, ClickHandler on_click, float height)

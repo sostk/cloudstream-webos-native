@@ -27,7 +27,7 @@ wnk::ui::Theme make_kit_theme() {
     t.toast = kMenu;
     t.toast_text = kText;
     t.scrim = Color::hex(0x00000099);
-    t.placeholder = kPlaceholder;
+    t.placeholder = Color::hex(0x4B4F5AFF);  // also a switch that is off: must show on a row
     t.radius = kRadius;
     t.ring_width = 4;
     t.ring_gap = 6;

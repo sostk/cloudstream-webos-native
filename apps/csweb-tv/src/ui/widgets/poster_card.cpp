@@ -93,7 +93,7 @@ void PosterCard::draw_over(Ui &ui) {
     round_corners(ui, p, 22, mix(theme::kBackground, theme::kFocusFill, lit()));
     if (seen_ >= 0) {
         const wnk::Rect b{p.x + 18, p.y + p.h - 26, p.w - 36, kBarHeight};
-        ui.renderer().fill_rect({b.x - 4, b.y - 4, b.w + 8, b.h + 8}, ui.fade(theme::kGlass), kBarHeight / 2 + 4);
+        ui.renderer().fill_rect(b, ui.fade(theme::kScrim.with_alpha(0.72f)), kBarHeight / 2);
         ui.renderer().fill_rect({b.x, b.y, std::max(kBarHeight, b.w * std::min(seen_, 1.0f)), b.h}, ui.fade(theme::kAccent), kBarHeight / 2);
     }
     if (progress_ < 0) return;
