@@ -82,7 +82,10 @@ with them. Looking for links shows the title over its artwork. The up-next card 
 goes to play/pause; subtitles that turn on by themselves show no message. Sources, Subtitles, Tracks, Episodes, jump times
 and auto-hide are unchanged. Extensions: a repository's address stays on one line. ctest 146/146, Python 32 (1 skipped),
 check-package passed. Host screenshots: evidence/app-host/20261216-player (the host shows no video: the picture behind
-the controls was added). Not yet run on the TV.
+the controls was added). On the LG C1 (2026-12-16,
+0.10.9): an episode resumed and played under the new controls, which read over bright and dark scenes, hid by themselves
+and took the subtitles with them; about 20 ms a frame in the player; both long repository addresses on one line; no
+warnings in the log. Not checked on the TV: jumping on the timeline, a live stream, the up-next card.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
