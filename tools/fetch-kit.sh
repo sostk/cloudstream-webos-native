@@ -9,7 +9,7 @@
 set -euo pipefail
 
 KIT_REPO=https://github.com/Native-Webos/webos-native-app-kit.git
-KIT_COMMIT=f7cde974075c5fe02cc7ed02d9737352bf94a0e1
+KIT_COMMIT=b8a7897e685c6215fdda92c15d4847178aaa64da
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIR="$ROOT/external/webos-native-app-kit"

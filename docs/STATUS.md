@@ -22,7 +22,7 @@ panels instead of centred dialogs, floating player controls and an up-next card,
 start, setup and profile screens. The flows are unchanged.
 - Arrows: only Left opens the side menu; Up and Down stay in their column in Settings; Home's source button
   is reached with Up from the hero's buttons.
-- Kit f7cde97. Host: ctest 147/147, `python3 -m unittest discover -s tests` 32 run, 1 skipped.
+- Kit b8a7897. Host: ctest 147/147, `python3 -m unittest discover -s tests` 32 run, 1 skipped.
   `webos-release` csweb-tv-ipk builds, check-package passed (99.1 MB).
 - Screens: evidence/app-host/20261216-redesign/ (host build, test plugin).
 - After the first review: poster-only heroes are filled with the blurred poster, the fade is dithered (no
@@ -108,7 +108,12 @@ a timeline.
 - Dolby Vision showing green (reported 2026-12-16 on the LG C1, YTS MX's 4K link): the log has the record as 8.1, the TV
   in DolbyVision and no dropped frames. Cause NOT confirmed. Kit f7cde97 reads the profile from the stream's RPU and declares
   that, and logs both with the colour description; "Prefer Dolby Vision" off plays 8.1 and 7 as HDR10. To be checked on
-  the TV. The four above are in 0.10.14, checked on the PC except Dolby Vision (unit test of the RPU reader only).
+  the TV. The three above are in 0.10.14, checked on the PC.
+  The same C1 played Dolby's own 8.1 test stream before, so it is something in this file. A Jellyfin user compared files
+  on an LG A2 (forum thread 12559): 8.1 with HDR10+ beside it shows green or black, 8.1 alone plays. The kit removes HDR10+, but the log
+  here has no line of it doing so: none in the file, or not recognised. Kit b8a7897 (0.10.15) also removes it from
+  suffix SEIs, does not declare Dolby Vision on an 8-bit base layer, and logs the first unit's NAL units and SEIs. Tested
+  with a file made for it (8, 5, no RPU, 8 bit; every frame still delivered), not with a real one.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
