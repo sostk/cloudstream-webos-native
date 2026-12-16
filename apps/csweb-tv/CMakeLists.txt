@@ -363,6 +363,13 @@ if (WNK_WEBOS)
     endif ()
 endif ()
 
+# Lightwebview's lwv-host (MIT, github.com/sostk/Lightwebview): the engine behind android.webkit.WebView
+# (runtime/android-compat). Experimental: built by tools/build-webview-host.sh into build/webview/.
+set(_csweb_glibc_runtimes)
+if (WNK_WEBOS AND EXISTS "${_csweb_root}/build/webview/lwv-host")
+    list(APPEND _csweb_glibc_runtimes "${_csweb_root}/build/webview")
+endif ()
+
 wnk_add_webos_package(
         TARGET csweb-tv
         APPID ${CSWEB_APP_ID}
@@ -377,6 +384,7 @@ wnk_add_webos_package(
         REQUIRED_PERMISSIONS database.operation
         BUNDLED_LIBS ${_csweb_bundled_libs}
         PRIVATE_RUNTIMES ${_csweb_runtimes}
+        GLIBC_RUNTIMES ${_csweb_glibc_runtimes}
         SOURCE_URL "https://github.com/sostk/cloudstream-webos-native")
 
 if (WNK_BUILD_TESTS)
