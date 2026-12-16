@@ -109,6 +109,7 @@ class HomeScreen : public MenuScreen {
     bool hero_set_ = false;
     bool fresh_ = false;        // the source has sent rows (rows_ may hold kept ones before that)
     bool page_done_ = false;    // and has answered every request
+    bool held_ = false;         // the selection was in what clear_page() took away
     bool kept_hero_ = false;    // the featured title is last time's
     std::string loading_for_;   // the source show_loading() was about
     std::optional<library::HomePage::Hero> kept_, page_hero_;  // last time's, and this time's

@@ -311,6 +311,8 @@ std::string HomeScreen::wanted_provider() const {
 }
 
 void HomeScreen::clear_page() {
+    Ui *u = ui();
+    held_ = u != nullptr && (u->has_focus_within(rows_box_) || u->has_focus_within(hero_));
     cancel_requests();
     rows_.clear();
     rows_box_->clear_children();
@@ -377,6 +379,7 @@ void HomeScreen::keep_page() {
 
 void HomeScreen::show_loading() {
     phase_ = Phase::Loading;
+    held_ = false;
     waited_ = 0;
     state_->set_visible(false);
     const std::string name = wanted_provider();
@@ -437,6 +440,7 @@ void HomeScreen::state_text(const std::string &text, StateAction action) {
 }
 
 void HomeScreen::show_message(const std::string &text, StateAction action) {
+    const bool was_hero = ui() != nullptr && ui()->has_focus_within(hero_);
     phase_ = Phase::Message;
     resume_hero_ = false;
     art_->set_art({}, {});
@@ -445,7 +449,8 @@ void HomeScreen::show_message(const std::string &text, StateAction action) {
     rows_skeleton_->set_loading(false);
     rows_skeleton_->set_visible(false);
     Ui *u = ui();
-    const bool held = u != nullptr && u->has_focus_within(rows_box_);
+    const bool held = held_ || (u != nullptr && (u->has_focus_within(rows_box_) || was_hero));
+    held_ = false;
     if (!fresh_) {  // last time's rows do not stand under "could not be loaded"
         rows_.clear();
         rows_box_->clear_children();
@@ -453,7 +458,7 @@ void HomeScreen::show_message(const std::string &text, StateAction action) {
         kept_.reset();
     }
     state_text(text, action);
-    if (held && !fresh_) u->focus(state_button_->visible() ? static_cast<View *>(state_button_) : provider_button_);
+    if (held && u != nullptr && !fresh_) u->focus(state_button_->visible() ? static_cast<View *>(state_button_) : provider_button_);
 }
 
 void HomeScreen::retry(Ui &ui) {
