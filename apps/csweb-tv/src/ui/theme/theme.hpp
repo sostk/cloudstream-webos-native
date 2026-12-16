@@ -45,12 +45,12 @@ inline constexpr float kHero = 104, kDisplay = 76, kTitle = 52, kHeadline = 42, 
 // Layout
 inline constexpr float kSafeX = 96;        // horizontal safe margin (overscan)
 inline constexpr float kSafeTop = 44;
-inline constexpr float kMenuW = 128;       // the side menu of the main screens, closed
-inline constexpr float kContentX = 160;    // where content starts beside the menu
+inline constexpr float kMenuW = 172;       // the side menu of the main screens
+inline constexpr float kContentX = 212;    // where content starts beside the menu
 inline constexpr float kPillH = 88;
 inline constexpr float kRadius = 26;
 inline constexpr float kPosterW = 250, kPosterH = 375;   // 2:3 poster cards
-inline constexpr float kStillW = 400, kStillH = 190;     // landscape cards
+inline constexpr float kStillW = 384, kStillH = 200;     // landscape cards
 
 // The kit Theme the shell draws its own widgets (dialogs, toasts, form rows) with.
 wnk::ui::Theme make_kit_theme();

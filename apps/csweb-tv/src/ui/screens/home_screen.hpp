@@ -43,7 +43,6 @@ class HomeScreen : public MenuScreen {
 
  protected:
     void focus_page(wnk::ui::Ui &ui) override { focus_start(ui); }
-    void slide_page(float x) override;  // the text and rows, not the artwork
     void update(wnk::ui::Ui &ui, float dt) override;
     bool on_action(wnk::ui::Ui &ui, const wnk::input::ActionEvent &e) override;
 

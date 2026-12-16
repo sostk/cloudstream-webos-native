@@ -39,11 +39,10 @@ start, setup and profile screens. The flows are unchanged.
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
 and fades into the page; a poster-only title has its poster blurred over all of it and sharp at the right; wide
-posters stand whole at the right. The menu has no panel: icons only, and while it has focus it opens with names
-and the page moves aside. Home starts on Resume, and the other tabs on their first control. The page is darker
+posters stand whole at the right. The menu has no panel; its icons always show their names (the
+mockup's icons-only menu that opened was built first, then replaced at the user's request), so the page never moves. Home starts on Resume, and the other tabs on their first control. The page is darker
 (#15161A), buttons are round. Switches that are off show their track. Screenshots made with sample titles:
-evidence/app-host/20261216-hero (home-wide-poster and menu-open predate the softer poster shadow and
-thinner card bars). ctest 145/145, package 0.10.5 built. Not yet on the TV: frame rate there with the full-width artwork.
+evidence/app-host/20261216-hero (home-wide and home-failed still show the menu without names). ctest 145/145, package 0.10.5 built. Not yet on the TV: frame rate there with the full-width artwork.
 
 ## Home remembers each source's last page (2026-12-16)
 The rows and featured title of the four sources used last are kept (library/home_pages: names, addresses and

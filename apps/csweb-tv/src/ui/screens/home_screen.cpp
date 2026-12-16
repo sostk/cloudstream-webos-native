@@ -220,7 +220,7 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     provider_button_->set_max_width(420);  // clear of the hero's poster, clock included
     provider_button_->name = "home.provider";
 
-    add_menu(*s_.router, SideMenu::Item::Home).shade = true;
+    add_menu(*s_.router, SideMenu::Item::Home);
     show_loading();
 
     pages_sub_ = s_.home_pages_loaded.subscribe([this] {
@@ -262,11 +262,6 @@ void HomeScreen::on_show(Ui &ui) {
 void HomeScreen::focus_start(Ui &ui) {
     View *at = hero_buttons().first;
     ui.focus(at != nullptr ? at : provider_button_);  // until the hero has something (update())
-}
-
-void HomeScreen::slide_page(float x) {
-    for (View *v : {static_cast<View *>(hero_), static_cast<View *>(hero_skeleton_), static_cast<View *>(state_), static_cast<View *>(content_)})
-        v->set_translation({x, 0});
 }
 
 void HomeScreen::update_because() {

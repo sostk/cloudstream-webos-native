@@ -3,22 +3,17 @@
 
 #include "profiles/profiles.hpp"
 #include "ui/theme/theme.hpp"
-#include "ui/widgets/art.hpp"
 #include "ui/widgets/icons.hpp"
 
-#include <algorithm>
-#include <cmath>
+#include "wnk/ui/anim.hpp"
 
 namespace csweb::ui {
 
 using namespace wnk::ui;
 
 namespace {
-constexpr float kItemX = 20, kItemW = 96, kOpenW = 340, kItemH = 88, kIcon = 44, kRadius = 30;
-constexpr float kTextX = 96;   // the names, from an item's left edge
+constexpr float kItemW = 144, kItemH = 118, kIcon = 42, kRadius = 32;
 constexpr float kAvatar = 72;
-constexpr float kSlide = 260;  // how far the page moves aside
-constexpr float kShadeW = 460;
 
 // Text centred on x, with its line box starting at y.
 void centred(Ui &ui, const wnk::render::TextStyle &s, const std::string &text, float x, float y) {
@@ -38,11 +33,10 @@ class SideMenu::Entry : public Button {
         dark_ = &add<IconView>(icon_url(icon, true));
         dark_->set_visible(false);
     }
-    void set_open(float open) { open_ = open; }
 
  protected:
     void layout_content(Ui &ui, const wnk::Rect &c) override {
-        const wnk::Rect at{c.x + (kItemW - kIcon) * 0.5f, c.y + (c.h - kIcon) * 0.5f, kIcon, kIcon};
+        const wnk::Rect at{c.x + (c.w - kIcon) * 0.5f, c.y + 18, kIcon, kIcon};
         light_->layout(ui, at);
         dark_->layout(ui, at);
     }
@@ -54,22 +48,14 @@ class SideMenu::Entry : public Button {
         light_->set_visible(!focused);
     }
     void draw(Ui &ui) override {
-        auto &r = ui.renderer();
         const wnk::Rect f = frame();
         const bool focused = ui.is_focused(this);
-        if (focused || current_) {
-            // The focused item reaches over its name as the menu opens.
-            const float w = focused ? kItemW + (kOpenW - kItemW) * open_ : kItemW;
-            r.fill_rect({f.x, f.y, w, f.h}, ui.fade(focused ? theme::kFocusFill : theme::kGlassFill), kRadius);
-        }
-        if (open_ <= 0.02f) return;
-        const wnk::render::TextStyle s{ui.theme().bold, 36, ui.fade((focused ? theme::kOnFocus : theme::kText).with_alpha(open_))};
-        r.draw_text(s, {f.x + kTextX, f.y + (f.h - r.line_height(s)) * 0.5f + r.ascent(s)}, text());
+        if (focused || current_) ui.renderer().fill_rect(f, ui.fade(focused ? theme::kFocusFill : theme::kGlassFill), kRadius);
+        centred(ui, {ui.theme().bold, 28, ui.fade(focused ? theme::kOnFocus : theme::kText)}, text(), f.x + f.w * 0.5f, f.y + 68);
     }
 
  private:
     bool current_;
-    float open_ = 0;
     IconView *light_, *dark_;
 };
 
@@ -83,11 +69,9 @@ class SideMenu::Avatar : public Button {
     }
     void show(const profiles::Profile &p) {
         set_text(profiles::initials(p.name));
-        name_ = p.name;
         colour_ = theme::avatar_colour(p.image_index);
         accessible_label = "Profiles, " + p.name;
     }
-    void set_open(float open) { open_ = open; }
 
  protected:
     void update(Ui &ui, float dt) override {
@@ -103,16 +87,10 @@ class SideMenu::Avatar : public Button {
         r.fill_rect(f, ui.fade(colour_), kAvatar / 2);
         const wnk::render::TextStyle s{ui.theme().bold, text().size() > 1 ? 30.0f : 36.0f, ui.fade(theme::kOnFocus)};
         centred(ui, s, text(), f.x + f.w * 0.5f, f.y + (f.h - r.line_height(s)) * 0.5f);
-        if (open_ <= 0.02f) return;
-        const wnk::render::TextStyle n{ui.theme().bold, 36, ui.fade(theme::kText.with_alpha(open_))};
-        const auto shown = Label::wrap(r, n, name_, kOpenW - kTextX + 20, 1);
-        if (!shown.empty()) r.draw_text(n, {kItemX + kTextX, f.y + (f.h - r.line_height(n)) * 0.5f + r.ascent(n)}, shown.front());
     }
 
  private:
     wnk::render::Color colour_;
-    std::string name_;
-    float open_ = 0;
     Smoothed grow_;
 };
 
@@ -121,15 +99,13 @@ SideMenu::SideMenu(app::Router &router, Item current) {
     set_align(Align::Start, Align::Stretch);
     set_focus_scope(false, true);
 
-    open_.rate = 20;
-
     auto &top = add<Column>(12);
     top.set_padding({0, 44, 0, 0});
     top.set_align(Align::Center, Align::Start);
     auto &cloud = top.add<IconView>(asset_url("brand/logo-bright.png"));
-    cloud.set_size(80, 38);
+    cloud.set_size(92, 44);
     cloud.set_align(Align::Center, Align::Start);
-    top.add<View>().set_height(Dim::fixed(48));
+    top.add<View>().set_height(Dim::fixed(18));
 
     using Tab = app::Router::Tab;
     auto entry = [&](Item item, const char *text, const char *icon, ClickHandler go) {
@@ -176,19 +152,6 @@ void SideMenu::update(Ui &ui, float dt) {
     // Coming from the content, always on this screen's own item, whatever was nearest.
     if (in && !inside_ && current_ != nullptr && !ui.is_focused(current_)) ui.focus(current_);
     inside_ = in;
-    open_.target = in ? 1 : 0;
-    if (!open_.settled()) open_.step(dt);
-    const float o = std::clamp(open_.value, 0.0f, 1.0f);
-    for (View *v : entries_) {
-        if (v == avatar_) avatar_->set_open(o);
-        else static_cast<Entry *>(v)->set_open(o);
-    }
-}
-
-void SideMenu::draw(Ui &ui) {
-    if (!shade || open_.value <= 0.01f) return;
-    const wnk::Rect f = frame();
-    draw_fade(ui, {f.x, f.y, kShadeW, f.h}, theme::kScrim.with_alpha(0.9f * std::min(1.0f, open_.value)));
 }
 
 // ---- MenuScreen -----------------------------------------------------------------------------------
@@ -206,15 +169,6 @@ void MenuScreen::focus_page(Ui &ui) {
 void MenuScreen::on_show(Ui &ui) {
     Screen::on_show(ui);
     if (menu_ != nullptr && (ui.focused() == nullptr || ui.has_focus_within(menu_))) focus_page(ui);
-}
-
-void MenuScreen::update(Ui &ui, float dt) {
-    Screen::update(ui, dt);
-    if (menu_ != nullptr) slide_page(std::round(menu_->open() * kSlide));
-}
-
-void MenuScreen::slide_page(float x) {
-    for (const auto &c : children()) if (c.get() != menu_) c->set_translation({x, 0});
 }
 
 bool MenuScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
