@@ -55,7 +55,18 @@ final class Network {
             Object built = builderType.getMethod("build").invoke(builder);
             requests.getClass().getMethod("setBaseClient", clientType).invoke(requests, built);
             changed++;
+            if (getter.equals("getApp")) webViewsToo(doh == null ? null : clientType.getMethod("dns").invoke(built), dnsType);
         }
         return changed;
+    }
+
+    /** WebView pages look names up with the same resolver; null: the system's. */
+    private static void webViewsToo(Object dns, Class<?> dnsType) throws Exception {
+        Method lookup = dnsType.getMethod("lookup", String.class);
+        org.csweb.compat.WebDns.set(dns == null ? null : host -> {
+            @SuppressWarnings("unchecked")
+            java.util.List<java.net.InetAddress> found = (java.util.List<java.net.InetAddress>) lookup.invoke(dns, host);
+            return found;
+        });
     }
 }

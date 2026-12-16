@@ -26,6 +26,20 @@ public final class CompatTest {
         }
     }
 
+    private static void webDns() throws Exception {
+        org.csweb.compat.WebDns.set(null);
+        eq("no resolver chosen: the system's", "system", org.csweb.compat.WebDns.lookup("a.example"));
+        java.net.InetAddress v4 = java.net.InetAddress.getByAddress(new byte[] {10, 0, 0, 1});
+        java.net.InetAddress v6 = java.net.InetAddress.getByName("2001:db8::1");
+        org.csweb.compat.WebDns.set(h -> java.util.Arrays.asList(v6, v4, v4));
+        eq("IPv4 first", "10.0.0.1,10.0.0.1", org.csweb.compat.WebDns.lookup("a.example"));
+        org.csweb.compat.WebDns.set(h -> java.util.Arrays.asList(v6));
+        eq("IPv6 in brackets", "[2001:db8:0:0:0:0:0:1]", org.csweb.compat.WebDns.lookup("a.example"));
+        org.csweb.compat.WebDns.set(h -> { throw new java.net.UnknownHostException(h); });
+        eq("a failed lookup never asks the system", "none", org.csweb.compat.WebDns.lookup("a.example"));
+        org.csweb.compat.WebDns.set(null);
+    }
+
     static void deviceMemory() throws Exception {
         Object am = new HeadlessContext(Files.createTempDirectory("am").toFile(), "t").getSystemService("activity");
         Object ui = new HeadlessContext(Files.createTempDirectory("ui").toFile(), "t").getSystemService("uimode");
@@ -382,6 +396,7 @@ public final class CompatTest {
         studioSettings();
         base64();
         deviceMemory();
+        webDns();
         uri();
         json();
         prefs();
