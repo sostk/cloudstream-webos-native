@@ -35,6 +35,7 @@ const std::vector<WatchType> &watch_types();
 struct Show {
     std::string provider, url, name, type, poster_url;
     int year = 0;
+    bool live() const { return type == "Live"; }  // a channel or an event: no place in it to go back to
 };
 
 struct Bookmark {
@@ -58,6 +59,10 @@ struct Resume {
     EpisodeRef episode;
     int64_t updated_ms = 0;
 };
+
+// The title to offer first for resuming: the latest that is not live (a live event may be over), or
+// list.size() when there is none.
+size_t first_resumable(const std::vector<Resume> &list);
 
 class Library {
  public:

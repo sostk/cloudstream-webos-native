@@ -62,6 +62,16 @@ TEST("json_round_trip") {
     CHECK(Library::from_json(nlohmann::json("garbage")).resume_list().empty());
 }
 
+TEST("first_resumable_skips_live") {
+    Resume live, film;
+    live.show.type = "Live";
+    film.show.type = "Movie";
+    CHECK_EQ(first_resumable({live, film, film}), size_t(1));
+    CHECK_EQ(first_resumable({film, live}), size_t(0));
+    CHECK_EQ(first_resumable({live}), size_t(1));  // none
+    CHECK_EQ(first_resumable({}), size_t(0));
+}
+
 TEST("visual_progress") {
     CHECK_EQ(visual_progress({5, 1000, 0}), 0.0f);
     CHECK_EQ(visual_progress({40, 1000, 0}), 0.05f);

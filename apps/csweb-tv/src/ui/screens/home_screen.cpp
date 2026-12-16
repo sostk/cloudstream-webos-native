@@ -102,7 +102,7 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     auto &buttons = hero_->add<wnk::ui::Row>(20);
     buttons.set_padding({0, 18, 0, 0});
     hero_play_ = &buttons.add<PillButton>("Details", "play", PillButton::Style::Primary, [this](Ui &ui) {
-        if (resume_hero_) open_resume(ui, 0);
+        if (resume_hero_) open_resume(ui, library::first_resumable(resume_));
         else if (!hero_item_.url.empty()) s_.router->open_details(ui, provider_, hero_item_);
     }, theme::kPillH);
     hero_play_->name = "home.hero.open";
@@ -258,7 +258,7 @@ void HomeScreen::rebuild_resume() {
     update_because();
     if (phase_ == Phase::Loading || resume_hero_) {
         // The library has been read, or changed under the hero.
-        if (!resume_.empty()) show_resume_hero();
+        if (can_resume()) show_resume_hero();
         else if (resume_hero_ && rows_.empty()) show_loading();
         else if (resume_hero_) pick_hero();
     }
@@ -268,10 +268,11 @@ void HomeScreen::rebuild_resume() {
         const auto &r = resume_[i];
         const auto at = s_.library->get().view_pos(r.show.provider, r.episode.data);
         std::string line = r.episode.name;
-        if (line.empty() && at && at->duration_ms > at->position_ms)
+        if (r.show.live()) line = "Live";
+        else if (line.empty() && at && at->duration_ms > at->position_ms)
             line = std::to_string(std::max<int64_t>(1, (at->duration_ms - at->position_ms) / 60000)) + " min left";
         auto card = std::make_unique<PosterCard>(r.show.name, r.show.poster_url, line, kStillAspect);
-        card->set_progress(at ? library::visual_progress(*at) : 0);
+        card->set_progress(r.show.live() ? -1 : at ? library::visual_progress(*at) : 0);
         return card;
     });
 }
@@ -323,18 +324,19 @@ void HomeScreen::show_loading() {
     rows_skeleton_->set_loading(true);
     const std::string name = wanted_provider();
     rows_loading_->set_text(name.empty() ? "Loading your plugins…" : "Loading " + name + "…");
-    if (!resume_.empty()) {
+    if (can_resume()) {
         show_resume_hero();
         return;
     }
     resume_hero_ = false;
+    art_->set_art({}, {});
     hero_->set_visible(false);
     hero_skeleton_->set_shapes(hero_shapes());
     hero_skeleton_->set_loading(true);
 }
 
 void HomeScreen::show_resume_hero() {
-    const auto &r = resume_.front();
+    const auto &r = resume_[library::first_resumable(resume_)];
     if (!hero_->visible()) hero_in_ = 0;
     resume_hero_ = true;
     state_->set_visible(false);

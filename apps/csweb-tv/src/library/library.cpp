@@ -230,4 +230,10 @@ void sort_bookmarks(std::vector<Bookmark> &items, ListSorting method) {
     }
 }
 
+size_t first_resumable(const std::vector<Resume> &list) {
+    size_t i = 0;
+    while (i < list.size() && list[i].show.live()) i++;
+    return i;
+}
+
 }  // namespace csweb::library

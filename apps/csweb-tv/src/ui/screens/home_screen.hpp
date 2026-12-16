@@ -73,9 +73,10 @@ class HomeScreen : public MenuScreen {
     void show_message(const std::string &text, StateAction action);
     void state_text(const std::string &text, StateAction action);
     void retry(wnk::ui::Ui &ui);
-    // The title watched last in the hero, from what the library knows of it. At start it stays when the
+    // The title watched last (live events aside) in the hero, from what the library knows of it. At start it stays when the
     // source is ready, until Another pick or the next visit; after choosing a source, until that has one.
     void show_resume_hero();
+    bool can_resume() const { return library::first_resumable(resume_) < resume_.size(); }
     void open_resume(wnk::ui::Ui &ui, size_t i);
     void show_item_as_hero(const runtime::SearchResult &item);  // when its details do not come
     // The first and last button in the hero's place; null when there is none.

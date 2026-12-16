@@ -43,7 +43,15 @@ hero too when there is no history. Until the source answers it says "Loading …
 when the source is changed or its plugin is replaced; other plugins leave Home alone. The splash waits for
 the stored plugins to be read (4 s at most). Checked on the host with the plugin runtime paused (app start,
 slow source, changed source, plugin that does not load); replacing the shown source's plugin was not run.
-ctest 144/144. Not yet on the TV. Next: remember each source's last Home page.
+ctest 144/144. Next: remember each source's last Home page.
+
+On the LG C1 the same day, 0.10.2 then 0.10.3 over 0.10.1. 0.10.2 opened on a live match that was days old, so
+live titles are now left out of that hero and have no progress bar or minutes left in Continue watching. A
+wide picture sent as a poster is shown whole, clear of the title, with a fade under the clock. Checked on the
+TV with 0.10.3: start, hero, Another pick, moving around Home; first row 13.4 s after start (plugin load 8.7 s).
+Frames there are 19.9 ms (median) because the screen was in its 50 Hz mode: osd_irq counts 100 a second (120
+is expected at 60 Hz); the 16.3-16.6 ms above were measured after the Chromecast had woken the TV. 0-2 late
+frames per 300 once Home is up, 14 in the first 300. Not checked on the TV: Resume, changing source, messages.
 
 ## Completed work
 - Phases 0-1: audits, TV probe, runtime evaluation, Android compat layer + csloader, plugin resources and

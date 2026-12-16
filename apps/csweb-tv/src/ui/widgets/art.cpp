@@ -86,8 +86,10 @@ wnk::render::TextureId corner_texture(wnk::render::Renderer &r) {
 // How much of the colour draw_fade shows at t 0..1 of its width.
 float fade_at(float t) { return 1 - t * t * t * (t * (t * 6 - 15) + 10); }
 
-wnk::render::TextureId fade_texture(wnk::render::Renderer &r) {
-    static Shared s;
+// From solid at the left to clear at the right, or (`down`) from the top to the bottom.
+wnk::render::TextureId fade_texture(wnk::render::Renderer &r, bool down = false) {
+    static Shared both[2];
+    Shared &s = both[down ? 1 : 0];
     if (s.renderer == &r) return s.texture;
     // With a little noise: in steps of one alpha level a fade this wide shows as vertical bands.
     constexpr int n = 512, rows = 128;
@@ -103,10 +105,10 @@ wnk::render::TextureId fade_texture(wnk::render::Renderer &r) {
         for (int x = 0; x < n; x++) {
             const float a = level[x];
             const float grain = a > 0.5f && a < 254.5f ? (noise() + noise()) * 2.5f : 0;
-            px[static_cast<size_t>(y * n + x) * 4 + 3] = static_cast<uint8_t>(std::clamp(a + grain + 0.5f, 0.0f, 255.0f));
+            px[static_cast<size_t>(down ? x * rows + y : y * n + x) * 4 + 3] = static_cast<uint8_t>(std::clamp(a + grain + 0.5f, 0.0f, 255.0f));
         }
     }
-    s = {&r, r.create_texture(n, rows, px.data())};
+    s = {&r, down ? r.create_texture(rows, n, px.data()) : r.create_texture(n, rows, px.data())};
     return s.texture;
 }
 }  // namespace
@@ -140,6 +142,8 @@ namespace {
 constexpr float kPictureFrom = 0.28f;  // wide artwork starts here (fraction of the width)
 constexpr float kWashVeil = 0.35f;     // the ground's colour over a blurred poster, so the sharp one stands out
 constexpr float kFadeTo = 0.74f;       // and is clear of the ground's colour from here
+constexpr float kTopSolid = 110;       // over a wide poster: the height of the clock and the source button,
+constexpr float kTopFade = 130;        // and the fade below it
 }  // namespace
 
 HeroArt::HeroArt() : shown_(theme::kBackground) {
@@ -162,6 +166,7 @@ void HeroArt::set_art(const std::string &background_url, const std::string &post
     if (image_->url() != url) {
         image_->set_url(url);
         poster_ = background_url.empty();
+        wide_poster_ = 0;
         shape_unknown_ = poster_ && !url.empty();
         old_shape_ = blur_.image() ? blur_.image()->id : 0;
         waited_ = 0;
@@ -171,12 +176,17 @@ void HeroArt::set_art(const std::string &background_url, const std::string &post
     invalidate();
 }
 
+float HeroArt::picture_x(const wnk::Rect &f) const {
+    const float from = f.w * kPictureFrom;
+    return std::floor(wide_poster_ > 0 ? std::max(from, f.w - f.h * wide_poster_) : from);
+}
+
 void HeroArt::layout_content(Ui &ui, const wnk::Rect &c) {
     if (poster_) {
         const float h = c.h - 112, w = h / 1.5f;
         image_->layout(ui, {c.x + c.w * 0.52f, c.y + 56, w, h});
     } else {
-        const float x = std::floor(c.w * kPictureFrom);
+        const float x = picture_x(c);
         image_->layout(ui, {c.x + x, c.y, c.w - x, c.h});
     }
 }
@@ -189,6 +199,7 @@ void HeroArt::update(Ui &ui, float dt) {
         if (b && b->id != old_shape_) {
             shape_unknown_ = false;
             poster_ = b->height >= b->width;
+            if (!poster_) wide_poster_ = static_cast<float>(b->width) / static_cast<float>(b->height);
             invalidate();
         } else if (waited_ > 3 && image_->state() == ImageView::State::Ready) {
             shape_unknown_ = false;  // no small copy to tell from: shown as a poster
@@ -264,8 +275,15 @@ void HeroArt::draw_over(Ui &ui) {
         round_corners(ui, p, theme::kRadius,
                       {wash_colour(p.x + q, p.y + q), wash_colour(x1, p.y + q), wash_colour(p.x + q, y1), wash_colour(x1, y1)});
     } else {
-        const float x = std::floor(f.w * kPictureFrom);
+        const float x = picture_x(f);
         draw_fade(ui, {f.x + x, f.y, std::floor(f.w * kFadeTo) - x, f.h}, shown_);
+        if (wide_poster_ > 0) {
+            auto &r = ui.renderer();
+            const wnk::Rect top{f.x + x, f.y, f.w - x, kTopSolid};
+            const auto c = ui.fade(shown_.with_alpha(0.92f));
+            r.fill_rect(top, c);
+            r.draw_image(fade_texture(r, true), {top.x, top.y + top.h, top.w, kTopFade}, c);
+        }
     }
 }
 
