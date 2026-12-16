@@ -42,6 +42,7 @@ class HeroArt : public wnk::ui::View {
     HeroArt();
     ~HeroArt() override;
     void set_art(const std::string &background_url, const std::string &poster_url);
+    void set_poster_top(float y) { poster_top_ = y; }  // where the sharp poster starts
     bool clips_children() const override { return true; }
 
  protected:
@@ -54,6 +55,7 @@ class HeroArt : public wnk::ui::View {
     wnk::ui::ImageView *image_;
     glass::BlurSource blur_;
     bool poster_ = false;
+    float poster_top_ = 132;
     float wide_poster_ = 0;  // width / height of a "poster" that is a wide picture, else 0
     bool shape_unknown_ = false;  // a poster address whose picture has not arrived: tall or wide?
     uint64_t old_shape_ = 0;      // the picture before it (blur_ keeps that until the new one is there)

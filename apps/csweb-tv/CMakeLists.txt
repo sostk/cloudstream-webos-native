@@ -200,6 +200,7 @@ add_executable(csweb-tv
         src/ui/widgets/glass.cpp
         src/ui/widgets/glass_dialog.cpp
         src/ui/widgets/icons.cpp
+        src/ui/widgets/link_row.cpp
         src/ui/widgets/pill_button.cpp
         src/ui/widgets/pin_pad.cpp
         src/ui/widgets/poster_card.cpp
@@ -209,7 +210,8 @@ add_executable(csweb-tv
         src/ui/widgets/seek_bar.cpp
         src/ui/widgets/sheet_row.cpp
         src/ui/widgets/side_menu.cpp
-        src/ui/widgets/type_chips.cpp)
+        src/ui/widgets/type_chips.cpp
+        src/ui/widgets/watch_progress.cpp)
 target_link_libraries(csweb-tv PRIVATE csweb_core csweb_player wnk_app wnk_media_ui)
 target_compile_definitions(csweb-tv PRIVATE CSWEB_VERSION="${CSWEB_VERSION}")
 # Host runs find the runtime in the repository (runtime/make_dist.py); the TV uses the packaged one.

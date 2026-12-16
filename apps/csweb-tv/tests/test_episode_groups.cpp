@@ -66,3 +66,13 @@ TEST("gaps_skip_empty_ranges") {
     CHECK_EQ(r[1].min_episode, 201);
     CHECK_EQ(r[1].max_episode, 240);
 }
+
+TEST("opens_on_season_one_not_on_the_specials") {
+    const auto g = group_episodes({ep(0, 1), ep(1, 1), ep(2, 1)});
+    CHECK_EQ(first_group(g)->first.season, 1);
+    CHECK_EQ(first_group(g, 2)->first.season, 2);
+    CHECK_EQ(first_group(g, 9)->first.season, 2);  // gone: the nearest
+    CHECK_EQ(first_group(group_episodes({ep(0, 1)}))->first.season, 0);
+    const std::map<EpisodeGroup, std::vector<Episode>> none;
+    CHECK(first_group(none) == none.end());
+}

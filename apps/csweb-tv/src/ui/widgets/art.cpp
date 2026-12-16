@@ -146,9 +146,9 @@ constexpr float kWideFrom = 0.448f;              // a wide "poster" starts here 
 constexpr float kShadow = 110, kShadowDown = 20, kShadowAlpha = 0.42f;
 
 // The sharp poster, at the right and clear of the clock.
-wnk::Rect poster_rect(const wnk::Rect &f) {
+wnk::Rect poster_rect(const wnk::Rect &f, float top) {
     const float h = std::min(549.0f, f.h - 250), w = std::round(h / 1.5f);
-    return {f.x + f.w - 150 - w, f.y + 132, w, h};
+    return {f.x + f.w - 150 - w, f.y + top, w, h};
 }
 
 // The poster's shadow at a point, 0..1.
@@ -213,7 +213,7 @@ void HeroArt::set_art(const std::string &background_url, const std::string &post
 
 void HeroArt::layout_content(Ui &ui, const wnk::Rect &c) {
     if (poster_) {
-        image_->layout(ui, poster_rect(c));
+        image_->layout(ui, poster_rect(c, poster_top_));
     } else if (wide_poster_ > 0) {
         const float x = std::floor(c.w * kWideFrom), w = c.w - x;
         image_->layout(ui, {c.x + x, c.y, w, std::min(c.h, std::round(w / wide_poster_))});
@@ -283,7 +283,7 @@ wnk::render::Color HeroArt::ground_at(float x, float y) const {
     over(theme::kScrim, left_alpha() * fade_at(std::clamp((x - f.x) / (f.w * left_extent()), 0.0f, 1.0f)));
     over(theme::kScrim, kTopAlpha * fade_at(std::clamp((y - f.y) / kTopH, 0.0f, 1.0f)));
     over(theme::kBackground, 1 - fade_at(std::clamp((y - f.y - f.h + kFootH) / (kFootH - 20), 0.0f, 1.0f)));
-    over({0, 0, 0, 1}, shadow_at(x, y, poster_rect(f)));
+    over({0, 0, 0, 1}, shadow_at(x, y, poster_rect(f, poster_top_)));
     return c;
 }
 

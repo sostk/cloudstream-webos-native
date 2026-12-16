@@ -115,8 +115,7 @@ void PillButton::draw(Ui &ui) {
     if (focused) {
         r.fill_rect(box, ui.fade(theme::kFocusFill), radius + g * 0.5f);
     } else {
-        if (style_ != Style::Ghost || selected_) r.fill_rect(box, ui.fade(fill_), radius);
-        if (selected_ && style_ != Style::Ghost) r.stroke_rect(f, ui.fade(theme::kAccent), 4, radius);
+        if (style_ != Style::Ghost || selected_) r.fill_rect(box, ui.fade(selected_ && style_ != Style::Ghost ? theme::kAccent : fill_), radius);
     }
     if (text().empty()) return;
     const bool dark = focused;

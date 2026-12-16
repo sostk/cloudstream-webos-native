@@ -6,14 +6,18 @@
 #include "ui/theme/theme.hpp"
 #include "ui/widgets/art.hpp"
 #include "ui/widgets/glass_dialog.hpp"
+#include "ui/widgets/link_row.hpp"
 #include "ui/widgets/pill_button.hpp"
 #include "ui/widgets/poster_card.hpp"
 #include "ui/widgets/sheet_row.hpp"
+#include "ui/widgets/watch_progress.hpp"
 
 #include "wnk/ui/forms.hpp"
 
 #include "wnk/log.hpp"
 
+#include <algorithm>
+#include <utility>
 
 namespace csweb::ui {
 
@@ -29,11 +33,31 @@ bool present(const std::string &s) { return !s.empty() && s != "null"; }
 
 namespace {
 constexpr float kActionH = theme::kPillH;  // Play, Resume and the library button (issue #26: 72 read small on a TV)
-constexpr float kHeroH = 660;
+constexpr float kHeroH = 604;  // a series' seasons and episodes fit under it without scrolling
+constexpr float kTextW = 860;
 constexpr float kStillW = 400, kStillH = 208;
+constexpr float kLinkW = 856, kLinkGap = 16;
+constexpr int64_t kLinksMs = 20 * 60 * 1000;  // RepoLinkGenerator keeps links this long
+constexpr float kWatched = 0.9f;              // NEXT_WATCH_EPISODE_PERCENTAGE
 constexpr wnk::Size kEpisodeCell = PosterCard::cell(kStillW, kStillH);
 constexpr wnk::Size kPosterCell = PosterCard::cell(theme::kPosterW, theme::kPosterH);
 constexpr wnk::Size kCastCell = PosterCard::cell(190, 190);
+
+// With the selection on the title's buttons the page is at its very top, not just far enough to show them.
+class Page : public ScrollView {
+ public:
+    View *hero = nullptr;
+
+ protected:
+    void on_descendant_focused(Ui &ui, View *child, View *focused) override {
+        for (const View *v = focused; v != nullptr; v = v->parent()) {
+            if (v != hero) continue;
+            if (ui.focus_source() != wnk::ui::FocusSource::Pointer) scroll_to(0);
+            return;
+        }
+        ScrollView::on_descendant_focused(ui, child, focused);
+    }
+};
 
 Label &row_title(View &to, const std::string &text) {
     auto &l = to.add<Label>(text);
@@ -46,34 +70,37 @@ Label &row_title(View &to, const std::string &text) {
 DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::SearchResult item, bool resume)
     : Screen(item.name), s_(s), provider_(std::move(provider)), item_(std::move(item)), resume_on_load_(resume) {
     name = "details";
-    auto &scroll = add<ScrollView>();
-    scroll.margin = 120;
+    auto &scroll = add<Page>();
+    scroll.margin = 26;
     auto &page = scroll.add<Column>(0);
     page.set_width(Dim::fill());
 
     // The title over its artwork, from edge to edge, as Home's featured title.
     auto &hero = page.add<View>();
+    scroll.hero = &hero;
     hero.set_width(Dim::fill()).set_height(Dim::fixed(kHeroH));
     art_ = &hero.add<HeroArt>();
     art_->set_width(Dim::fill()).set_height(Dim::fixed(kHeroH + 140));  // its foot runs under the rows
+    art_->set_poster_top(56);
     art_->set_art({}, item_.poster_url);
     auto &head = hero.add<Column>(14);
-    head.set_width(Dim::fixed(theme::kSafeX + 900)).set_height(Dim::fill());
+    head.set_width(Dim::fixed(theme::kSafeX + 1000)).set_height(Dim::fill());
     head.set_padding({theme::kSafeX, 0, 0, 0});
     head.set_align(Align::Start, Align::Center);
     head.set_justify(Align::Center);
     title_ = &head.add<Label>(item_.name, TextRole::Title);
-    title_->set_font_size(88).set_bold(true).set_max_lines(2);
+    title_->set_font_size(84).set_bold(true).set_max_lines(2);
     meta_ = &head.add<Label>("");
     meta_->set_font_size(32);
+    progress_ = &head.add<WatchProgress>();
     tags_ = &head.add<Label>("");
-    tags_->set_font_size(theme::kCaption).set_color(theme::kTextSecondary).set_max_lines(1).set_width(Dim::fixed(780));
+    tags_->set_font_size(theme::kCaption).set_color(theme::kTextSecondary).set_max_lines(1).set_width(Dim::fixed(kTextW));
     plot_ = &head.add<Label>("");
-    plot_->set_font_size(theme::kLabel).set_max_lines(3).set_width(Dim::fixed(780));
+    plot_->set_font_size(theme::kLabel).set_max_lines(3).set_width(Dim::fixed(kTextW));
     // Notes and errors only; while loading, the button row says so (issue #26: a small "Loading…"
     // above a lone bookmark button looked out of place).
     status_ = &head.add<Label>("");
-    status_->set_font_size(theme::kBody).set_max_lines(3).set_width(Dim::fixed(780));
+    status_->set_font_size(theme::kBody).set_max_lines(3).set_width(Dim::fixed(kTextW));
     status_->set_visible(false);
 
     auto &buttons = head.add<wnk::ui::Row>(20);
@@ -83,20 +110,48 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
     loading_->name = "details.loading";
     play_ = &buttons.add<PillButton>("Play", "play", PillButton::Style::Primary, [this](Ui &ui) {
         const auto it = groups_.find(group_);
-        play(ui, it != groups_.end() && !it->second.empty() ? &it->second.front() : nullptr);
+        play(ui, it != groups_.end() && play_index_ < it->second.size() ? &it->second[play_index_] : nullptr);
     }, kActionH);
     play_->name = "details.play";
     play_->set_visible(false);
     resume_ = &buttons.add<PillButton>("Resume", "play", PillButton::Style::Primary, [this](Ui &ui) { play_resume(ui); }, kActionH);
     resume_->name = "details.resume";
     resume_->set_visible(false);
+    retry_ = &buttons.add<PillButton>("Try again", "refresh", PillButton::Style::Primary, [this](Ui &ui) {
+        retry_->set_visible(false);
+        status_->set_visible(false);
+        loading_->set_text("Loading…");
+        loading_->set_visible(true);
+        ui.focus(bookmark_);
+        load(ui);
+    }, kActionH);
+    retry_->name = "details.retry";
+    retry_->set_visible(false);
     bookmark_ = &buttons.add<PillButton>("Add to library", "bookmark", PillButton::Style::Glass, [this](Ui &ui) { choose_list(ui); }, kActionH);
     bookmark_->name = "details.bookmark";
+    more_text_ = &buttons.add<PillButton>("Read more", "more", PillButton::Style::Glass, [this](Ui &ui) { read_plot(ui); }, kActionH);
+    more_text_->name = "details.more_text";
+    more_text_->set_visible(false);
     library_sub_ = s_.library->changed.subscribe([this] { refresh_library(); });
 
     content_ = &page.add<Column>(8);
     content_->set_width(Dim::fill());
-    content_->set_padding({theme::kSafeX - kRowLead, 18, 0, 70});
+    content_->set_padding({theme::kSafeX - kRowLead, 6, 0, 70});
+
+    links_box_ = &content_->add<Column>(14);
+    links_box_->set_padding({kRowLead, 0, 0, 10});
+    links_box_->set_visible(false);
+    auto &links_head = links_box_->add<wnk::ui::Row>(24);
+    auto &links_title = links_head.add<Label>("Links");
+    links_title.set_bold(true).set_font_size(theme::kHeadline).set_align(Align::Start, Align::Center);
+    links_status_ = &links_head.add<Label>("");
+    links_status_->set_font_size(theme::kLabel).set_color(theme::kTextSecondary).set_align(Align::Start, Align::Center);
+    links_again_ = &links_head.add<PillButton>("Look again", "refresh", PillButton::Style::Ghost, [this](Ui &ui) {
+        ui.focus(play_);  // this button goes while looking
+        load_links();
+    }, 64);
+    links_again_->name = "details.links_again";
+    links_list_ = &links_box_->add<Column>(kLinkGap);
 
     // Season and episode-range chips scroll sideways with focus when there are more than fit.
     for (wnk::ui::Row **row : {&group_row_, &range_row_}) {
@@ -116,11 +171,10 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
         const auto it = groups_.find(group_);
         if (it != groups_.end() && first_ + i < it->second.size()) play(ui, &it->second[first_ + i]);
     };
-    // The focused episode's synopsis, under the row.
-    synopsis_ = &content_->add<Label>("");
-    synopsis_->set_font_size(theme::kLabel).set_color(theme::kTextSecondary).set_max_lines(3);
-    synopsis_->set_padding({kRowLead, 0, 0, 10}).set_width(Dim::fixed(1400)).set_visible(false);
-    episodes_->on_focus = [this](Ui &, size_t i) { show_synopsis(i); };
+    episodes_->on_focus = [this](Ui &, size_t i) {
+        focused_episode_ = static_cast<int>(i);
+        show_text();
+    };
 
     cast_title_ = &row_title(*content_, "Cast");
     cast_ = &add_card_row(*content_, kCastCell);
@@ -138,25 +192,63 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
 
 DetailsScreen::~DetailsScreen() {
     if (request_ != 0) s_.runtime->cancel(request_);
+    stop_links();
 }
 
 void DetailsScreen::update(Ui &ui, float dt) {
     Screen::update(ui, dt);
-    for (PillButton *b : {play_, resume_, bookmark_, loading_}) b->set_fill(theme::kGlassFill);
+    if (focus_play_) {
+        PillButton *b = resume_->visible() ? resume_ : play_;
+        if (!b->visible() || (!b->frame().empty() && ui.focus(b))) focus_play_ = false;
+    }
+    if (focused_episode_ >= 0 && !ui.has_focus_within(episodes_)) {
+        focused_episode_ = -1;
+        show_text();
+    }
+    // Once laid out: does the plot end in an ellipsis?
+    if (loaded_ && focused_episode_ < 0 && plot_->text() == plot_text_ && !plot_->lines().empty()) {
+        const std::string &last = plot_->lines().back();
+        const bool cut = plot_text_.size() > 3 && last.size() >= 3 && last.compare(last.size() - 3, 3, "…") == 0 &&
+                         plot_text_.compare(plot_text_.size() - 3, 3, "…") != 0;
+        if (cut != more_text_->visible()) more_text_->set_visible(cut);
+    }
+    for (PillButton *b : {play_, resume_, retry_, bookmark_, more_text_, loading_}) b->set_fill(theme::kGlassFill);
 }
 
-void DetailsScreen::show_synopsis(size_t i) {
+void DetailsScreen::show_text() {
     const auto it = groups_.find(group_);
-    std::string text;
-    if (it != groups_.end() && first_ + i < it->second.size() && present(it->second[first_ + i].description))
-        text = it->second[first_ + i].description;
-    synopsis_->set_text(text);
-    synopsis_->set_visible(!text.empty());
+    const size_t i = first_ + static_cast<size_t>(std::max(focused_episode_, 0));
+    const runtime::Episode *ep = focused_episode_ >= 0 && it != groups_.end() && i < it->second.size() ? &it->second[i] : nullptr;
+    if (ep != nullptr && present(ep->description)) {
+        if (tags_->visible()) tags_->set_text("Episode " + std::to_string(ep->episode) + (present(ep->name) ? "  ·  " + ep->name : std::string()));
+        plot_->set_text(ep->description);
+        return;
+    }
+    std::string tags;
+    for (const auto &t : details_.tags) tags += (tags.empty() ? "" : "  ·  ") + t;
+    tags_->set_text(tags);
+    tags_->set_visible(!tags.empty());
+    plot_->set_text(plot_text_);
+    plot_->set_visible(!plot_text_.empty());
+}
+
+void DetailsScreen::read_plot(Ui &ui) {
+    auto d = std::make_unique<GlassDialog>(title_->text());
+    d->set_panel_width(1100);
+    auto &text = d->body().add<Label>(plot_text_);
+    text.set_font_size(theme::kLabel).set_max_lines(17).set_width(Dim::fill());
+    d->add_button("Close");
+    ui.show_dialog(std::move(d));
 }
 
 void DetailsScreen::on_show(Ui &ui) {
     Screen::on_show(ui);
+    // What was watched may have turned Resume into Play, or the other way round.
+    focus_play_ = std::exchange(from_play_, false);
     if (!loaded_ && request_ == 0) load(ui);
+    // Back from the player: the links may be incomplete (it took over looking) or too old.
+    else if (loaded_ && links_box_->visible() && links_request_ == 0 && (!links_complete_ || library::now_ms() - links_ms_ > kLinksMs))
+        load_links();
 }
 
 void DetailsScreen::load(Ui &) {
@@ -200,6 +292,8 @@ void DetailsScreen::load(Ui &) {
                 loading_->set_visible(false);
                 status_->set_text(error.empty() ? "This item could not be loaded." : "Could not load: " + error);
                 status_->set_visible(true);
+                retry_->set_visible(true);
+                if (Ui *u = this->ui()) u->focus(retry_);
                 return;
             }
             if (!ok) WNK_LOGW(kCat, "details ended early: %s", error.c_str());
@@ -239,10 +333,8 @@ void DetailsScreen::show(Ui &ui) {
     add(d.show_status);
     if (d.coming_soon) add("Coming soon");
     meta_->set_text(meta);
-    std::string tags;
-    for (const auto &t : d.tags) tags += (tags.empty() ? "" : "  ·  ") + t;
-    tags_->set_text(tags);
-    plot_->set_text(present(d.plot) ? d.plot : std::string());
+    plot_text_ = present(d.plot) ? d.plot : std::string();
+    show_text();
     art_->set_art(d.background_url, !d.poster_url.empty() ? d.poster_url : item_.poster_url);
 
     groups_ = d.episodes.empty() ? decltype(groups_){} : group_episodes(d.episodes);
@@ -250,11 +342,24 @@ void DetailsScreen::show(Ui &ui) {
     status_->set_text(d.coming_soon && !episodic && d.data_url.empty() ? "Not available yet." : "");
     status_->set_visible(!status_->text().empty());
     loading_->set_visible(false);
-    play_->set_visible(episodic || !d.data_url.empty());
+    if (live()) play_->set_text("Play livestream");
 
     group_row_->clear_children();
     if (episodic) {
-        group_ = groups_.begin()->first;
+        // Where the viewer stopped, else season 1 (ResultViewModel2's preferStartSeason and -Episode).
+        const auto at = s_.library->get().resume(provider_, show_info().url);
+        group_ = runtime::first_group(groups_, at ? at->episode.season : 1)->first;
+        size_t range = 0;
+        for (const auto &kv : groups_) {
+            const auto ep = std::find_if(kv.second.begin(), kv.second.end(),
+                                         [&](const runtime::Episode &e) { return at && e.data == at->episode.data; });
+            if (ep == kv.second.end()) continue;
+            group_ = kv.first;
+            const auto n = static_cast<size_t>(ep - kv.second.begin());
+            const auto rs = runtime::episode_ranges(kv.second);
+            for (size_t i = 0; i < rs.size(); i++) if (n >= rs[i].start && n < rs[i].start + rs[i].length) range = i;
+            break;
+        }
         if (groups_.size() > 1) {
             for (const auto &kv : groups_) {
                 const runtime::EpisodeGroup g = kv.first;
@@ -264,9 +369,12 @@ void DetailsScreen::show(Ui &ui) {
                 b.name = "details.group." + std::to_string(g.season) + g.dub;
             }
         }
-        show_group(group_, 0);
+        show_group(group_, range);
     }
     group_row_->parent()->set_visible(!group_row_->children().empty());
+
+    links_box_->set_visible(live() && !episodic && !d.data_url.empty() && !d.coming_soon);
+    if (links_box_->visible()) load_links();
 
     // ResultFragmentTv: the cast only when show_cast_in_details_key is on (the default).
     const bool show_cast = s_.settings->get_bool(settings::kShowCast, true) && !d.actors.empty();
@@ -287,7 +395,7 @@ void DetailsScreen::show(Ui &ui) {
     if (resume_on_load_) {
         resume_on_load_ = false;
         if (resume_->visible()) {
-            ui.focus(resume_);
+            from_play_ = true;
             play_resume(ui);
             return;
         }
@@ -321,15 +429,118 @@ void DetailsScreen::show_group(const runtime::EpisodeGroup &g, size_t range) {
     first_ = r.start;
     shown_ = std::min(r.length, eps.size() - std::min(r.start, eps.size()));
     fill_episodes();
-    episodes_->scroll_to_index(0, false);
-    show_synopsis(0);
-    if (!eps.empty()) {
-        const auto &first = eps[r.start];
-        play_->set_text(groups_.size() > 1 || first.season > 0
-                            ? "Play S" + std::to_string(first.season) + " E" + std::to_string(first.episode)
-                            : "Play E" + std::to_string(first.episode));
-    }
     refresh_library();
+    // The row starts at the episode to go on with.
+    size_t at = play_index_;
+    if (const auto r = s_.library->get().resume(provider_, show_info().url)) {
+        for (size_t i = first_; i < first_ + shown_; i++) if (eps[i].data == r->episode.data) at = i;
+    }
+    episodes_->scroll_to_index(at - first_, false);
+}
+
+// ResultFragmentTv's firstUnwatched: the episode after the last one watched of those shown, else the first.
+void DetailsScreen::refresh_play() {
+    const auto it = groups_.find(group_);
+    if (it == groups_.end() || shown_ == 0) return;
+    const auto &eps = it->second;
+    play_index_ = first_;
+    for (size_t i = first_; i < first_ + shown_; i++) {
+        const auto p = s_.library->get().view_pos(provider_, eps[i].data);
+        if (p && library::visual_progress(*p) >= kWatched) play_index_ = i + 1 < first_ + shown_ ? i + 1 : first_;
+    }
+    const auto &ep = eps[play_index_];
+    play_->set_text((ep.season > 0 ? "Play S" + std::to_string(ep.season) + " E" : std::string("Play E")) + std::to_string(ep.episode));
+}
+
+// ---- a live stream's links ------------------------------------------------------------------------------
+
+void DetailsScreen::stop_links() {
+    if (links_request_ != 0) s_.runtime->cancel(std::exchange(links_request_, 0));
+}
+
+void DetailsScreen::load_links() {
+    stop_links();
+    links_.clear();
+    subtitles_.clear();
+    links_error_.clear();
+    links_complete_ = false;
+    links_ms_ = library::now_ms();
+    if (Ui *u = this->ui(); u != nullptr && u->has_focus_within(links_list_)) u->focus(play_);
+    show_links();
+    const int64_t mine = links_ms_;  // which search: one that was cancelled still reports its end
+    auto current = [this, mine] { return links_request_ != 0 && links_ms_ == mine; };
+    links_request_ = s_.runtime->request(
+        {{"op", "links"}, {"provider", provider_}, {"url", details_.data_url}, {"withHeaders", true}},
+        core::guarded(life_.weak(), [this, current](const nlohmann::json &e) {
+            if (!current()) return;
+            const std::string ev = e.value("event", "");
+            if (ev == "subtitle") subtitles_.push_back(runtime::parse_subtitle(e));
+            if (ev != "link") return;
+            runtime::Link l = runtime::parse_link(e);
+            if (std::any_of(links_.begin(), links_.end(), [&](const runtime::Link &o) { return o.url == l.url; })) return;
+            links_.push_back(std::move(l));
+            add_link(links_.size() - 1);
+            links_text();
+        }),
+        core::guarded(life_.weak(), [this, current](bool ok, const std::string &error) {
+            if (!current()) return;
+            links_request_ = 0;
+            links_complete_ = true;
+            if (!ok) links_error_ = error;
+            WNK_LOGI(kCat, "details: %zu live links%s%s", links_.size(), ok ? "" : ", error: ", error.c_str());
+            // The best first, as the player's Sources has them, unless the viewer is already among them.
+            Ui *u = this->ui();
+            if (u != nullptr && !u->has_focus_within(links_list_)) {
+                std::vector<runtime::Link> sorted;
+                for (size_t i : player::sort_links(links_, link_preferences(s_))) sorted.push_back(std::move(links_[i]));
+                std::stable_partition(sorted.begin(), sorted.end(), [](const runtime::Link &l) { return player::playable(l); });
+                links_ = std::move(sorted);
+                show_links();
+            } else {
+                links_text();
+            }
+        }));
+    links_text();
+}
+
+void DetailsScreen::show_links() {
+    links_list_->clear_children();
+    for (size_t i = 0; i < links_.size(); i++) add_link(i);
+    links_text();
+}
+
+void DetailsScreen::add_link(size_t i) {
+    View *row = i % 2 == 0 ? &links_list_->add<wnk::ui::Row>(kLinkGap) : links_list_->children().back().get();
+    auto link = make_link_row(links_[i], false, [this, i](Ui &ui) { play_link(ui, i); });
+    link->set_width(Dim::fixed(kLinkW));
+    link->name = "details.link." + std::to_string(i);
+    row->add_child(std::move(link));
+}
+
+void DetailsScreen::links_text() {
+    const std::string n = std::to_string(links_.size());
+    std::string text;
+    if (links_request_ != 0) text = links_.empty() ? "Looking for links…" : n + " found, still looking…";
+    else if (!links_.empty()) text = n + " available";
+    // "failed" is all the runtime says when loadLinks returns false: it found none.
+    else if (!links_error_.empty() && links_error_ != "failed") text = "Could not load them: " + links_error_;
+    else text = "None yet. Events often get theirs shortly before they start.";
+    links_status_->set_text(text);
+    links_again_->set_visible(links_request_ == 0);
+}
+
+void DetailsScreen::play_link(Ui &ui, size_t i) {
+    if (i >= links_.size()) return;
+    if (!player::playable(links_[i])) {
+        ui.toast("This link cannot play here: " + player::unsupported_reason(links_[i]) + ".", 3500);
+        return;
+    }
+    if (library::now_ms() - links_ms_ > kLinksMs) {
+        ui.toast("These links are old. Looking again…", 3000);
+        load_links();
+        return;
+    }
+    play(ui, nullptr, static_cast<int>(i));
 }
 
 void DetailsScreen::fill_episodes() {
@@ -353,7 +564,7 @@ void DetailsScreen::fill_episodes() {
     });
 }
 
-void DetailsScreen::play(Ui &ui, const runtime::Episode *ep) {
+void DetailsScreen::play(Ui &ui, const runtime::Episode *ep, int link) {
     app::PlayTarget t;
     t.provider = provider_;
     t.title = present(details_.name) ? details_.name : item_.name;
@@ -381,11 +592,19 @@ void DetailsScreen::play(Ui &ui, const runtime::Episode *ep) {
                      std::to_string(ep->episode) + (present(ep->name) ? " " + ep->name : std::string());
     } else {
         t.data = details_.data_url;
+        if (!links_.empty() && library::now_ms() - links_ms_ <= kLinksMs) {
+            t.links = links_;
+            t.subtitles = subtitles_;
+            t.links_complete = links_complete_;
+            t.link = link;
+        }
+        stop_links();  // the player looks for the rest
     }
     if (t.data.empty()) {
         ui.toast("Nothing to play for this item.");
         return;
     }
+    from_play_ = from_play_ || ui.is_focused(play_) || ui.is_focused(resume_);
     s_.router->open_sources(ui, t);
 }
 
@@ -412,17 +631,32 @@ void DetailsScreen::refresh_library() {
     const library::WatchType wt = lib.watch_type(sh.provider, sh.url);
     bookmark_->set_text(wt == library::WatchType::None ? "Add to library" : library::watch_type_label(wt));
     bookmark_->set_icon(wt == library::WatchType::None ? "bookmark" : "bookmark-filled");
-    // Resume: series only (a movie resumes inside the player from its saved position).
-    const auto r = loaded_ && !groups_.empty() ? lib.resume(sh.provider, sh.url) : std::nullopt;
-    resume_->set_visible(r.has_value());
-    if (r) resume_->set_text("Resume " + (r->episode.season > 0 ? "S" + std::to_string(r->episode.season) + " " : std::string()) +
+    if (!loaded_) return;
+    refresh_play();
+    // ResultFragmentTv: Resume takes Play's place. A live stream has no place to go back to.
+    auto r = live() ? std::nullopt : lib.resume(sh.provider, sh.url);
+    if (r && !groups_.empty() && std::none_of(details_.episodes.begin(), details_.episodes.end(),
+                                              [&](const runtime::Episode &e) { return e.data == r->episode.data; }))
+        r.reset();  // no longer listed
+    const bool playable = !groups_.empty() || !details_.data_url.empty();
+    resume_->set_visible(r.has_value() && playable);
+    play_->set_visible(!r && playable);
+    const auto at = r ? lib.view_pos(sh.provider, r->episode.data) : std::nullopt;
+    if (at && at->duration_ms > at->position_ms) progress_->show(*at);
+    else progress_->set_visible(false);
+    if (r) resume_->set_text(groups_.empty() ? std::string("Resume") :
+                             "Resume " + (r->episode.season > 0 ? "S" + std::to_string(r->episode.season) + " " : std::string()) +
                              "E" + std::to_string(r->episode.episode));
-    if (loaded_ && shown_ > 0) fill_episodes();  // progress may have changed
+    if (shown_ > 0) fill_episodes();  // progress may have changed
 }
 
 void DetailsScreen::play_resume(Ui &ui) {
     const auto r = s_.library->get().resume(provider_, show_info().url);
     if (!r) return;
+    if (groups_.empty()) {
+        play(ui, nullptr);  // the player goes to the saved position
+        return;
+    }
     for (const auto &kv : groups_) {
         for (const auto &e : kv.second) {
             if (e.data != r->episode.data) continue;

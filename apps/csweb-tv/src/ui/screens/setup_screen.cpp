@@ -40,7 +40,7 @@ class StepIndicator : public View {
             const bool reached = i <= step_;
             r.fill_rect({f.x, y, 76, 72}, ui.fade(reached ? theme::kAccent : theme::kSurfaceRaised), 24);
             const std::string n = std::to_string(i + 1);
-            const wnk::render::TextStyle ns{ui.theme().bold, 36, ui.fade(reached ? theme::kOnFocus : theme::kText)};
+            const wnk::render::TextStyle ns{ui.theme().bold, 36, ui.fade(reached ? theme::kOnAccent : theme::kText)};
             r.draw_text(ns, {f.x + 38 - r.measure_text(ns, n) * 0.5f, y + (72 - r.line_height(ns)) * 0.5f + r.ascent(ns)}, n);
             const wnk::render::TextStyle ls{ui.theme().bold, 38, ui.fade(i == step_ ? theme::kText : theme::kTextSecondary)};
             r.draw_text(ls, {f.x + 100, y + (72 - r.line_height(ls)) * 0.5f + r.ascent(ls)}, kStepNames[i]);

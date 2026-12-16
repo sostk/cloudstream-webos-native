@@ -11,6 +11,7 @@
 #include "ui/widgets/poster_card.hpp"
 #include "ui/widgets/side_menu.hpp"
 #include "ui/widgets/skeleton.hpp"
+#include "ui/widgets/watch_progress.hpp"
 #include "ui/widgets/type_chips.hpp"
 
 #include "wnk/log.hpp"
@@ -74,36 +75,6 @@ Label &row_title(View &to, const std::string &text) {
 }
 }  // namespace
 
-// The bar under the title to resume, and the time left beside it.
-class HomeScreen::Progress : public wnk::ui::Row {
- public:
-    Progress() : Row(22) {
-        bar_ = &add<View>();
-        bar_->set_size(kW, 8);
-        bar_->set_align(Align::Start, Align::Center);
-        left_ = &add<Label>("");
-        left_->set_font_size(theme::kCaption).set_color(theme::kTextSecondary).set_align(Align::Start, Align::Center);
-    }
-    void show(float part, const std::string &left) {
-        part_ = std::clamp(part, 0.0f, 1.0f);
-        left_->set_text(left);
-        set_visible(true);
-    }
-
- protected:
-    void draw_over(Ui &ui) override {
-        const wnk::Rect b = bar_->frame();
-        ui.renderer().fill_rect(b, ui.fade(wnk::render::kWhite.with_alpha(0.3f)), b.h / 2);
-        ui.renderer().fill_rect({b.x, b.y, std::max(b.h, b.w * part_), b.h}, ui.fade(theme::kAccent), b.h / 2);
-    }
-
- private:
-    static constexpr float kW = 420;
-    View *bar_;
-    Label *left_;
-    float part_ = 0;
-};
-
 HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     name = "home";
     auto &scroll = add<ScrollView>();
@@ -133,7 +104,7 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     hero_title_->set_font_size(118).set_bold(true).set_max_lines(2);
     hero_meta_ = &hero_->add<Label>("");
     hero_meta_->set_font_size(36);
-    hero_progress_ = &hero_->add<Progress>();
+    hero_progress_ = &hero_->add<WatchProgress>();
     hero_progress_->set_visible(false);
     auto &buttons = hero_->add<wnk::ui::Row>(20);
     buttons.set_padding({0, 14, 0, 0});
@@ -470,8 +441,7 @@ void HomeScreen::show_resume_hero() {
     }
     hero_meta_->set_text(line);
     if (at && at->duration_ms > at->position_ms)
-        hero_progress_->show(library::visual_progress(*at),
-                             std::to_string(std::max<int64_t>(1, (at->duration_ms - at->position_ms) / 60000)) + " min left");
+        hero_progress_->show(*at);
     else hero_progress_->set_visible(false);
     hero_play_->set_text("Resume");
     hero_info_->set_visible(fresh_);  // nothing to pick from yet

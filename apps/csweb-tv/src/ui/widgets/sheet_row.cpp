@@ -57,8 +57,8 @@ SheetRow &SheetRow::set_icon(const std::string &name) {
     return *this;
 }
 
-SheetRow &SheetRow::add_tag(std::string text, wnk::render::Color colour) {
-    tags_.push_back({std::move(text), colour});
+SheetRow &SheetRow::add_tag(std::string text) {
+    tags_.push_back(std::move(text));
     return *this;
 }
 
@@ -89,8 +89,8 @@ void SheetRow::update(Ui &ui, float dt) {
     grow_.target = focused ? kGrow : 0;
     grow_.step(dt);
     if (light_ == nullptr) return;
-    // In a box the tick is on the box's colour: dark on yellow, white on the dark box of a focused row.
-    const bool dark = box_ ? checked_ && !focused : focused, light = box_ ? checked_ && focused : !focused;
+    // In a box the tick is on the box's colour, blue or dark: always white.
+    const bool dark = !box_ && focused, light = box_ ? checked_ : !focused;
     if (dark_->visible() != dark) dark_->set_visible(dark);
     if (light_->visible() != light) light_->set_visible(light);
 }
@@ -108,11 +108,11 @@ void SheetRow::draw(Ui &ui) {
         else r.stroke_rect(b, ui.fade(focused ? theme::kOnFocusMuted : theme::kTrack), 4, 12);
     }
     float right = f.x + f.w - kPadX - (light_ != nullptr ? kIcon + 18 : 0);
-    const wnk::render::TextStyle tag{ui.theme().bold, kTag, ui.fade(theme::kOnFocus)};
+    const wnk::render::TextStyle tag{ui.theme().bold, kTag, ui.fade(theme::kOnAccent)};
     for (auto it = tags_.rbegin(); it != tags_.rend(); ++it) {
-        const float w = r.measure_text(tag, it->text) + 28, h = 48;
-        r.fill_rect({right - w, f.y + (f.h - h) * 0.5f, w, h}, ui.fade(it->colour), 14);
-        r.draw_text(tag, {right - w + 14, f.y + (f.h - r.line_height(tag)) * 0.5f + r.ascent(tag)}, it->text);
+        const float w = r.measure_text(tag, *it) + 28, h = 48;
+        r.fill_rect({right - w, f.y + (f.h - h) * 0.5f, w, h}, ui.fade(theme::kAccent), 14);
+        r.draw_text(tag, {right - w + 14, f.y + (f.h - r.line_height(tag)) * 0.5f + r.ascent(tag)}, *it);
         right -= w + 10;
     }
     const float x = f.x + kPadX, room = right - x - 8;

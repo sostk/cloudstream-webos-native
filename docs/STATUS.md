@@ -36,6 +36,21 @@ start, setup and profile screens. The flows are unchanged.
   into. Found there and fixed: wide pictures sent as posters now fill the hero, long source names are cut
   before they reach the poster.
 
+## Title pages, live links, blue accent (2026-12-16)
+- The accent is CloudStream's blue (colorPrimary #3D50FA) instead of yellow: progress, switches, tags, and
+  chosen chips, which are now filled.
+- A live stream's page looks for its links at once and lists them (name, source, quality, why one cannot play).
+  Choosing one plays it; Play livestream plays the best; Look again repeats the search. The player gets the links
+  already found and only asks the provider again when the search was cut short. Links older than 20 minutes are
+  looked for again, as RepoLinkGenerator's cache does.
+- As ResultFragmentTv: Play starts the episode after the last one watched, Resume (with the time left) takes
+  Play's place and works for movies too, and a series opens on the season being watched, else season 1 (specials no
+  longer come first).
+- Seasons and episodes fit under the hero without scrolling, the focused episode's synopsis shows in the hero,
+  a long plot has Read more, a page that failed to load has Try again.
+- Checked on the PC with a sample plugin (not a real provider): evidence/app-host/20261216-title-pages. ctest
+  145/145, package 0.10.5 built. Not yet on the TV, and not yet with a real live plugin.
+
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
 and fades into the page; a poster-only title has its poster blurred over all of it and sharp at the right; wide

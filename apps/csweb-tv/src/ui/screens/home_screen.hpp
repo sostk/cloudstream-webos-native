@@ -32,6 +32,7 @@
 namespace csweb::ui {
 
 class HeroArt;
+class WatchProgress;
 class PillButton;
 class Skeleton;
 
@@ -137,8 +138,7 @@ class HomeScreen : public MenuScreen {
     wnk::ui::Column *content_ = nullptr;
     wnk::ui::Column *hero_ = nullptr;
     wnk::ui::Label *hero_title_ = nullptr, *hero_meta_ = nullptr;
-    class Progress;
-    Progress *hero_progress_ = nullptr;  // how far the title to resume has been watched
+    WatchProgress *hero_progress_ = nullptr;  // how far the title to resume has been watched
     PillButton *hero_play_ = nullptr, *hero_info_ = nullptr;
     runtime::SearchResult hero_item_;
     wnk::ui::Column *state_ = nullptr;

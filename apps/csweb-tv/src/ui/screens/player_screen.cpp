@@ -10,6 +10,7 @@
 #include "settings/proxy_rules.hpp"
 #include "ui/theme/theme.hpp"
 #include "ui/widgets/glass_dialog.hpp"
+#include "ui/widgets/link_row.hpp"
 #include "ui/widgets/pill_button.hpp"
 #include "ui/widgets/seek_bar.hpp"
 #include "ui/widgets/sheet_row.hpp"
@@ -21,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <strings.h>
+#include <utility>
 
 namespace csweb::ui {
 
@@ -205,7 +207,7 @@ PlayerScreen::~PlayerScreen() {
 
 void PlayerScreen::on_show(Ui &ui) {
     Screen::on_show(ui);
-    if (request_ == 0 && links_.empty() && loading_) load_links();
+    if (!begun_) begin();
     if (controller_) ui.set_clear_color(wnk::render::kTransparent);
 }
 
@@ -224,6 +226,28 @@ bool PlayerScreen::on_back(Ui &ui) {
     return false;
 }
 
+void PlayerScreen::begin() {
+    begun_ = true;
+    links_ = std::move(target_.links);
+    subtitles_ = std::move(target_.subtitles);
+    const int chosen = std::exchange(target_.link, -1);
+    target_.links.clear();  // they are this one's, not the next episode's (target_ is copied for it)
+    target_.subtitles.clear();
+    if (links_.empty() || !target_.links_complete) load_links();
+    else loading_ = false;
+    target_.links_complete = false;
+    Ui *u = this->ui();
+    if (u == nullptr || links_.empty()) return;
+    if (chosen >= 0 && static_cast<size_t>(chosen) < links_.size() && player::playable(links_[static_cast<size_t>(chosen)])) {
+        started_ = true;
+        play_link(*u, static_cast<size_t>(chosen));
+    } else if (loading_) {
+        links_changed();
+    } else {
+        start_best(*u);
+    }
+}
+
 void PlayerScreen::load_links() {
     loading_ = true;
     request_ = s_.runtime->request(
@@ -231,7 +255,10 @@ void PlayerScreen::load_links() {
         core::guarded(life_.weak(), [this](const nlohmann::json &e) {
             const std::string ev = e.value("event", "");
             if (ev == "link") {
-                links_.push_back(runtime::parse_link(e));
+                runtime::Link found = runtime::parse_link(e);
+                // RepoLinkGenerator: an address already listed is not listed again.
+                if (std::any_of(links_.begin(), links_.end(), [&](const runtime::Link &l) { return l.url == found.url; })) return;
+                links_.push_back(std::move(found));
                 const auto &l = links_.back();
                 WNK_LOGD(kCat, "link: %s %s %s from %s", l.name.c_str(), runtime::quality_label(l.quality).c_str(),
                          l.link_type.c_str(), host_of(l.url).c_str());
@@ -257,7 +284,7 @@ void PlayerScreen::load_links() {
 void PlayerScreen::links_changed() {
     size_t usable = 0;
     bool auto_skip = false;
-    const auto prefs = link_preferences();
+    const auto prefs = link_preferences(s_);
     for (const auto &l : links_) {
         if (!player::playable(l)) continue;
         ++usable;
@@ -279,7 +306,7 @@ void PlayerScreen::links_changed() {
 
 void PlayerScreen::start_best(Ui &ui) {
     if (started_) return;
-    for (size_t i : player::sort_links(links_, link_preferences())) {
+    for (size_t i : player::sort_links(links_, link_preferences(s_))) {
         if (player::playable(links_[i]) && !errored_.count(i)) {
             started_ = true;
             play_link(ui, i);
@@ -527,7 +554,7 @@ void PlayerScreen::poll_torrent(Ui &ui) {
 
 void PlayerScreen::next_mirror(Ui &ui) {
     // GeneratorPlayer.getNextLink: the next link after the current one in sorted order.
-    const auto order = player::sort_links(links_, link_preferences());
+    const auto order = player::sort_links(links_, link_preferences(s_));
     auto it = std::find(order.begin(), order.end(), current_);
     for (++it; it < order.end(); ++it) {
         if (player::playable(links_[*it]) && !errored_.count(*it)) {
@@ -536,29 +563,6 @@ void PlayerScreen::next_mirror(Ui &ui) {
         }
     }
     no_links("No more links to try");
-}
-
-player::LinkPreferences PlayerScreen::link_preferences() const {
-    player::LinkPreferences p;
-    p.prefer_dolby_vision = settings::prefer_dolby_vision(*s_.settings);
-    p.prefer_dolby_atmos = settings::prefer_dolby_atmos(*s_.settings);
-    p.device_dolby_vision = (s_.device.dolby_vision == true);
-    p.device_dolby_atmos = (s_.device.dolby_atmos == true);
-    return p;
-}
-
-std::vector<std::string> PlayerScreen::link_tags(const runtime::Link &l) {
-    std::vector<std::string> tags;
-    std::string q = runtime::quality_label(l.quality);
-    if (q.empty()) {
-        if (player::is_4k(l)) q = "4K";
-        else if (player::is_1080p(l)) q = "1080p";
-        else if (player::is_720p(l)) q = "720p";
-    }
-    if (!q.empty()) tags.push_back(q);
-    if (player::is_dolby_vision(l)) tags.push_back("Vision");
-    if (player::is_dolby_atmos(l)) tags.push_back("Atmos");
-    return tags;
 }
 
 std::string PlayerScreen::link_label(const runtime::Link &l) const {
@@ -767,20 +771,16 @@ void PlayerScreen::open_sources(Ui &ui) {
     Dialog *dlg = d.get();
     auto &list = d->add_list();
     View *current = nullptr;
-    for (size_t i : player::sort_links(links_, link_preferences())) {
+    for (size_t i : player::sort_links(links_, link_preferences(s_))) {
         const auto &l = links_[i];
-        std::string detail = l.source != l.name ? l.source : std::string();
-        if (!player::playable(l)) detail = "Not supported: " + player::unsupported_reason(l);
-        else if (errored_.count(i)) detail = "Did not play";
-        auto &b = list.add<SheetRow>(l.name.empty() ? l.source : l.name, detail, [this, dlg, i](Ui &u) {
+        auto &b = static_cast<SheetRow &>(list.add_child(make_link_row(l, errored_.count(i) != 0, [this, dlg, i](Ui &u) {
             dlg->dismiss(u);
             if (player::playable(links_[i])) {
                 errored_.erase(i);
                 started_ = true;
                 play_link(u, i);
             }
-        });
-        for (const std::string &t : link_tags(l)) b.add_tag(t);
+        })));
         b.set_checked(i == current_);
         b.name = "sources." + std::to_string(i);
         if (i == current_) current = &b;

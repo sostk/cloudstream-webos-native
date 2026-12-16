@@ -29,4 +29,9 @@ struct EpisodeRange {
 std::map<EpisodeGroup, std::vector<Episode>> group_episodes(const std::vector<Episode> &episodes);
 std::vector<EpisodeRange> episode_ranges(const std::vector<Episode> &episodes, int size = 50);
 
+// The group a series opens on (ResultViewModel2): season `season`, or the nearest to it. Specials
+// (season 0) are therefore not shown first when there is a season 1. end() when there are none.
+std::map<EpisodeGroup, std::vector<Episode>>::const_iterator first_group(
+    const std::map<EpisodeGroup, std::vector<Episode>> &groups, int season = 1);
+
 }  // namespace csweb::runtime

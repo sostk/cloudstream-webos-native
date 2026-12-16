@@ -4,8 +4,8 @@
 namespace csweb::ui::theme {
 
 Color avatar_colour(int index) {
-    static const Color colours[] = {Color::hex(0xFFC83DFF), Color::hex(0xFFB3C7FF), Color::hex(0x8CF0C4FF),
-                                    Color::hex(0xFF9A62FF), Color::hex(0xC9B2FFFF), Color::hex(0x8CC4FFFF)};
+    static const Color colours[] = {Color::hex(0x8CC4FFFF), Color::hex(0xFFB3C7FF), Color::hex(0x8CF0C4FF),
+                                    Color::hex(0xFF9A62FF), Color::hex(0xC9B2FFFF), Color::hex(0x9DA8FFFF)};
     return colours[index >= 0 && index < 6 ? index : 0];
 }
 

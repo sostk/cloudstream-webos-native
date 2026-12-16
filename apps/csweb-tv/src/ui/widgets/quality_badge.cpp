@@ -44,7 +44,7 @@ void QualityBadge::draw(wnk::ui::Ui &ui) {
     const auto &f = frame();
     r.fill_rect(f, ui.fade(theme::kAccent), 14.0f);
 
-    wnk::render::TextStyle s{ui.theme().bold, font_size_, ui.fade(theme::kOnFocus)};
+    wnk::render::TextStyle s{ui.theme().bold, font_size_, ui.fade(theme::kOnAccent)};
     const float text_w = r.measure_text(s, text_);
     const float x = f.x + (f.w - text_w) * 0.5f;
     const float y = f.y + (f.h - r.line_height(s)) * 0.5f + r.ascent(s);

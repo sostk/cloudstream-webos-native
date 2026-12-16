@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <cstdlib>
 
 namespace csweb::runtime {
 
@@ -42,6 +43,13 @@ std::vector<EpisodeRange> episode_ranges(const std::vector<Episode> &eps, int si
         hi = INT_MIN;
     }
     return list;
+}
+
+std::map<EpisodeGroup, std::vector<Episode>>::const_iterator first_group(
+    const std::map<EpisodeGroup, std::vector<Episode>> &groups, int season) {
+    return std::min_element(groups.begin(), groups.end(), [season](const auto &a, const auto &b) {
+        return std::abs(a.first.season - season) < std::abs(b.first.season - season);
+    });
 }
 
 }  // namespace csweb::runtime

@@ -58,6 +58,7 @@ class PlayerScreen : public wnk::ui::Screen {
     void update(wnk::ui::Ui &ui, float dt) override;
 
  private:
+    void begin();  // with the links it was given, or by loading them
     void load_links();
     void links_changed();
     void start_best(wnk::ui::Ui &ui);
@@ -94,9 +95,7 @@ class PlayerScreen : public wnk::ui::Screen {
     void update_up_next(wnk::ui::Ui &ui);  // last in update(): may replace this screen
     void play_episode(wnk::ui::Ui &ui, size_t index);
     void open_episodes(wnk::ui::Ui &ui);
-    static std::vector<std::string> link_tags(const runtime::Link &l);
     std::string link_label(const runtime::Link &l) const;
-    player::LinkPreferences link_preferences() const;
     void populate_quality_badges(const runtime::Link &link, const wnk::media::PlaybackSnapshot *snap = nullptr);
 
     app::Services &s_;
@@ -105,6 +104,7 @@ class PlayerScreen : public wnk::ui::Screen {
     std::vector<runtime::Subtitle> subtitles_;
     std::set<size_t> errored_;
     runtime::RuntimeClient::RequestId request_ = 0;
+    bool begun_ = false;
     bool loading_ = true;
     bool started_ = false;   // a link was chosen (GeneratorPlayer.isPlayerActive)
     size_t current_ = SIZE_MAX;

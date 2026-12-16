@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The app's design tokens, from the approved mockups (docs/design/redesign/): neutral dark surfaces,
-// colour from the artwork, a warm accent for progress and choices, solid white for focus. Text
+// colour from the artwork, CloudStream's blue for progress and choices, solid white for focus. Text
 // to read is never under 30; only tags are smaller. Every colour and size a screen uses comes from here.
 #pragma once
 
@@ -28,14 +28,14 @@ inline constexpr Color kPanel = Color::hex(0x202228FF);         // side sheets, 
 inline constexpr Color kText = Color::hex(0xFFFFFFFF);
 inline constexpr Color kTextSecondary = Color::hex(0xDDE0E6FF);
 inline constexpr Color kTextMuted = Color::hex(0xDDE0E6FF);
-inline constexpr Color kAccent = Color::hex(0xFFC83DFF);        // progress, chosen filters, switches
+inline constexpr Color kAccent = Color::hex(0x3D50FAFF);        // progress, chosen filters, switches: CloudStream's colorPrimary
+inline constexpr Color kOnAccent = Color::hex(0xFFFFFFFF);
 inline constexpr Color kFocusFill = Color::hex(0xFFFFFFFF);     // whatever has focus sits on this
 inline constexpr Color kOnFocus = Color::hex(0x1B1C22FF);       // text on kFocusFill
 inline constexpr Color kOnFocusMuted = Color::hex(0x50545FFF);
 inline constexpr Color kTrack = Color::hex(0x777C88FF);         // the unfilled part of a progress bar
 inline constexpr Color kOk = Color::hex(0x8CF0C4FF);
 inline constexpr Color kWarn = Color::hex(0xFF9A62FF);
-inline constexpr Color kStar = Color::hex(0xFFC83DFF);
 inline constexpr Color kPlaceholder = Color::hex(0x31343CFF);
 
 // Type scale (logical px at 1920x1080)
