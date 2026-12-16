@@ -217,3 +217,22 @@ TEST("a decoder still held by an earlier player is told apart from a failed link
     CHECK(!decoder_still_held("starfish: pipeline refused the stream (601)"));
     CHECK(!decoder_still_held(""));
 }
+
+TEST("a_placeholder_has_no_address") {
+    Link l;
+    for (const char *url : {"Ok", "okOkja ", ""}) {
+        l.url = url;
+        CHECK(!has_address(l));
+        CHECK(!playable(l));
+        CHECK_EQ(unsupported_reason(l), std::string("no stream address"));
+    }
+    l.url = "rtmp://host/live";  // an address, only not one that plays here
+    CHECK(has_address(l));
+    CHECK_EQ(unsupported_reason(l), std::string("not a web address"));
+    l.url = "https://host/live.m3u8";
+    CHECK(has_address(l));
+    CHECK(playable(l));
+    l.url = "magnet:?xt=urn:btih:0";
+    l.link_type = "MAGNET";
+    CHECK(has_address(l));
+}

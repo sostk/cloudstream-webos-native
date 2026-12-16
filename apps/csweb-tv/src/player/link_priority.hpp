@@ -57,6 +57,8 @@ int link_priority(const runtime::Link &link, const LinkPreferences &prefs = {});
 bool playable(const runtime::Link &link);
 // TORRENT / MAGNET links: played through the torrent server.
 bool is_torrent(const runtime::Link &link);
+// False for a placeholder: some plugins (PlayZTV) pass on "Ok" where an event has no stream yet.
+bool has_address(const runtime::Link &link);
 // Why a link cannot play ("" when it can), for the sources list.
 std::string unsupported_reason(const runtime::Link &link);
 // Indices into `links`, best first.

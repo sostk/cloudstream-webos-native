@@ -482,6 +482,7 @@ void DetailsScreen::load_links() {
             if (ev == "subtitle") subtitles_.push_back(runtime::parse_subtitle(e));
             if (ev != "link") return;
             runtime::Link l = runtime::parse_link(e);
+            if (!player::has_address(l)) return;  // nothing behind it: not listed
             if (std::any_of(links_.begin(), links_.end(), [&](const runtime::Link &o) { return o.url == l.url; })) return;
             links_.push_back(std::move(l));
             add_link(links_.size() - 1);

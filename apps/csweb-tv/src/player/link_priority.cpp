@@ -193,8 +193,11 @@ int link_priority(const runtime::Link &link, const LinkPreferences &prefs) {
     return p;
 }
 
+bool has_address(const runtime::Link &link) { return is_torrent(link) || link.url.find("://") != std::string::npos; }
+
 std::string unsupported_reason(const runtime::Link &link) {
     if (is_torrent(link)) return {};  // through the torrent server (torrent/torrent_service)
+    if (!has_address(link)) return "no stream address";
     if (!starts_with_ci(link.url, "http://") && !starts_with_ci(link.url, "https://")) return "not a web address";
     if (link.drm && !link.drm->clearkey()) return std::string(runtime::drm_name(link.drm->uuid)) + " DRM";
     if (link.drm && (link.drm->kid.empty() || link.drm->key.empty()) && link.drm->license_url.empty()) return "ClearKey without a key";

@@ -56,6 +56,9 @@ start, setup and profile screens. The flows are unchanged.
   artwork drew a frame every 19-20 ms, the screen's own 50 Hz. Not tried there: movie and series pages, Resume.
 - After that check (0.10.6, built, not on the TV): the count separates links that cannot play ("4 available, 1 cannot play
   here"), and Read more on a live page is only its icon, so it no longer covers the artwork's writing.
+- The link that could not play was a placeholder: PlayZTV's server gives "Ok" instead of an address, for 36 of 214
+  links (35 of 66 events, PlayZTVProvider v49 run unmodified on the PC). A live page no longer lists links with no
+  address; the player's Sources shows them as "no stream address" when it loads the links itself.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
