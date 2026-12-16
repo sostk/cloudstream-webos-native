@@ -117,6 +117,11 @@ a timeline.
   kit's fixed limits (48 MB decoded, 64 MB textures); one page measured 199 MB against 195 MB without. Checked on the PC; in 0.10.17.
 - The PIN page fills the screen (248x176 keys, was 150x92) and is used for choosing a profile as well as setting, changing and removing
   a PIN or deleting a locked profile, which had a small text field. A new PIN is entered twice. Checked on the PC; in 0.10.18.
+- StreamPlay (Phisher, #62) did not load: its load() asks ActivityManager for the device's memory and UiModeManager whether it is
+  a TV, and the runtime had neither. Both added, with the TV's own numbers (/proc/meminfo). StreamPlay v752, unmodified, on
+  the host runtime with 2615 MB and 4 cores (2026-12-17): both providers, home, search and details; links from 73 of its sources in 36-41 s
+  (31 for a 1968 film, 6 for an episode). Not available: its source that needs a WebView, and its settings, which are
+  drawn with Jetpack Compose. Compat tests 255. Not yet on the TV.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu

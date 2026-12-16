@@ -26,6 +26,25 @@ public final class CompatTest {
         }
     }
 
+    static void deviceMemory() throws Exception {
+        Object am = new HeadlessContext(Files.createTempDirectory("am").toFile(), "t").getSystemService("activity");
+        Object ui = new HeadlessContext(Files.createTempDirectory("ui").toFile(), "t").getSystemService("uimode");
+        eq("a television", 4, ((android.app.UiModeManager) ui).getCurrentModeType());
+        eq("activity service", true, am instanceof android.app.ActivityManager);
+        android.app.ActivityManager.MemoryInfo m = new android.app.ActivityManager.MemoryInfo();
+        ((android.app.ActivityManager) am).getMemoryInfo(m);
+        eq("device memory is read", true, m.totalMem > 64L << 20 && m.availMem > 0 && m.availMem <= m.totalMem);
+        java.lang.reflect.Method read = android.app.ActivityManager.class.getDeclaredMethod("read", java.io.Reader.class, android.app.ActivityManager.MemoryInfo.class);
+        read.setAccessible(true);
+        read.invoke(null, new java.io.StringReader("MemTotal:        2678508 kB\nMemFree: x\nMemAvailable:     102400 kB\n"), m);
+        eq("total memory", 2678508L * 1024, m.totalMem);
+        eq("available memory", 102400L * 1024, m.availMem);
+        eq("low on memory", true, m.lowMemory);
+        read.invoke(null, new java.io.StringReader("MemTotal:\nMemAvailable: x kB\n"), m);
+        eq("unreadable memory", 0L, m.totalMem);
+        eq("unreadable is not low", false, m.lowMemory);
+    }
+
     static void base64() {
         byte[] hello = "hello".getBytes();
         eq("b64 default ends with newline", "aGVsbG8=\n", android.util.Base64.encodeToString(hello, android.util.Base64.DEFAULT));
@@ -362,6 +381,7 @@ public final class CompatTest {
         deviceLoginSheet();
         studioSettings();
         base64();
+        deviceMemory();
         uri();
         json();
         prefs();

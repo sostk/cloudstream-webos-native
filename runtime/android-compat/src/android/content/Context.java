@@ -8,6 +8,8 @@ import java.io.File;
 public abstract class Context {
     public static final int MODE_PRIVATE = 0;
     public static final String LAYOUT_INFLATER_SERVICE = "layout_inflater";
+    public static final String ACTIVITY_SERVICE = "activity";
+    public static final String UI_MODE_SERVICE = "uimode";
 
     public abstract SharedPreferences getSharedPreferences(String name, int mode);
 
@@ -65,6 +67,8 @@ public abstract class Context {
 
     public Object getSystemService(String name) {
         if (LAYOUT_INFLATER_SERVICE.equals(name)) return android.view.LayoutInflater.from(this);
+        if (ACTIVITY_SERVICE.equals(name)) return android.app.ActivityManager.csweb();
+        if (UI_MODE_SERVICE.equals(name)) return android.app.UiModeManager.csweb();
         return null;  // Android returns null for unknown services
     }
 }
