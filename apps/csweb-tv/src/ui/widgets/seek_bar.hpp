@@ -7,10 +7,12 @@
 
 #include "player/scrub.hpp"
 
+#include "wnk/ui/anim.hpp"
 #include "wnk/ui/view.hpp"
 
 #include <cstdint>
 #include <functional>
+#include <string>
 
 namespace csweb::ui {
 
@@ -26,6 +28,8 @@ class SeekBar : public wnk::ui::View {
     SeekBar &set_active(bool on);
     // The scrub target while scrubbing, else the position.
     int64_t shown_position() const;
+    // The time over the knob while scrubbing.
+    SeekBar &set_scrub_text(std::string text);
     bool scrubbing() const { return scrub_.active(); }
 
  protected:
@@ -43,6 +47,8 @@ class SeekBar : public wnk::ui::View {
     int64_t position_us_ = player::Scrub::kNone;
     int64_t duration_us_ = player::Scrub::kNone;
     bool active_ = true;
+    std::string scrub_text_;
+    wnk::ui::Smoothed lit_;  // 0 at rest, 1 focused: the bar thickens and the knob grows
 };
 
 }  // namespace csweb::ui

@@ -9,6 +9,7 @@
 #include "settings/preferences.hpp"
 #include "settings/proxy_rules.hpp"
 #include "ui/theme/theme.hpp"
+#include "ui/widgets/art.hpp"
 #include "ui/widgets/glass_dialog.hpp"
 #include "ui/widgets/link_row.hpp"
 #include "ui/widgets/pill_button.hpp"
@@ -21,6 +22,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <strings.h>
 #include <utility>
 
@@ -65,11 +67,119 @@ std::string track_name(const TrackInfo &t) {
     if (!t.codec_label.empty()) name += " (" + t.codec_label + ")";
     return name;
 }
+
+constexpr float kTopTextW = 1300;  // clear of the quality tags
+
+// The kit's, in white: the accent is hard to see over a dark picture.
+class WhiteSpinner : public Spinner {
+ public:
+    using Spinner::Spinner;
+
+ protected:
+    void draw(Ui &ui) override {
+        constexpr int kDots = 10;
+        const wnk::Rect f = frame();
+        const float size = std::min(f.w, f.h), ring = size * 0.4f, dot = size * 0.065f;
+        const float head = static_cast<float>(std::fmod(ui.now_ms() / 80.0, kDots));
+        for (int i = 0; i < kDots; ++i) {
+            const float angle = static_cast<float>(i) * 6.2831853f / kDots;
+            float behind = head - static_cast<float>(i);
+            if (behind < 0) behind += kDots;
+            const float x = f.cx() + std::sin(angle) * ring, y = f.cy() - std::cos(angle) * ring;
+            ui.renderer().fill_rect({x - dot, y - dot, dot * 2, dot * 2},
+                                    ui.fade(theme::kText.with_alpha(std::max(0.15f, 1.0f - behind / kDots))), dot);
+        }
+    }
+};
+
+// What the controls are read against: the picture darkens softly at the top and the bottom.
+class ControlShade : public View {
+ protected:
+    void draw(Ui &ui) override {
+        const wnk::Rect f = frame();
+        draw_fade_down(ui, {f.x, f.y, f.w, 300}, theme::kScrim.with_alpha(0.8f));
+        draw_fade_down(ui, {f.x, f.y + f.h - 440, f.w, 440}, theme::kScrim.with_alpha(0.94f), true);
+    }
+};
 }  // namespace
 
 PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
     : Screen(target.title), s_(s), target_(std::move(target)) {
     name = "player";
+    // Controls, straight on the picture: the title at the top, the timeline and the buttons at the
+    // bottom, each on a soft shade. Nothing is boxed in; only what has focus is filled.
+    bar_ = &add<ControlShade>();
+    bar_->set_width(Dim::fill()).set_height(Dim::fill());
+    top_ = &bar_->add<Column>(6);
+    top_->set_align(Align::Start, Align::Start);
+    top_->set_padding({theme::kSafeX, 54, 0, 0});
+    title_ = &top_->add<Label>(target_.title, TextRole::Title);
+    title_->set_bold(true).set_font_size(theme::kTitle).set_max_lines(1).set_width(Dim::fixed(kTopTextW));
+    info_ = &top_->add<Label>("");
+    info_->set_color(theme::kTextSecondary).set_font_size(theme::kLabel).set_max_lines(1).set_width(Dim::fixed(kTopTextW));
+    torrent_info_ = &top_->add<Label>("");
+    torrent_info_->set_color(theme::kTextSecondary).set_font_size(theme::kMicro);
+    torrent_info_->set_visible(false);
+
+    bottom_ = &bar_->add<Column>(10);
+    bottom_->set_align(Align::Stretch, Align::End);
+    bottom_->set_padding({theme::kSafeX, 0, theme::kSafeX, 44});
+    // Focusable like CloudStream's time bar: Up from the buttons, Left/Right scrub.
+    progress_ = &bottom_->add<SeekBar>(
+        [this](Ui &, int64_t at) {
+            if (controller_) controller_->seek(at);
+        },
+        [this](Ui &) { show_controls(); });
+    progress_->name = "player.seekbar";
+    progress_->set_width(Dim::fill());
+
+    auto &buttons = bottom_->add<wnk::ui::Row>(10);
+    buttons.set_width(Dim::fill());
+    // A plain icon or word starts at the margin, not its focus shape.
+    buttons.set_padding({-26, 0, -30, 0});
+    buttons_row_ = &buttons;
+    buttons.set_focus_scope();
+    auto icon = [&](const char *name, const char *label, PillButton::Style style, float size, ClickHandler go) -> PillButton & {
+        auto &b = buttons.add<PillButton>("", name, style, std::move(go), size);
+        b.accessible_label = label;
+        b.set_align(Align::Start, Align::Center);
+        return b;
+    };
+    constexpr float kH = 80, kToolH = 72;
+    icon("replay", "Back", PillButton::Style::Ghost, kH, [this](Ui &) {
+        if (controller_) controller_->seek_relative(-seek_us(false));
+    });
+    pause_ = &icon("pause", "Play or pause", PillButton::Style::Glass, 84, [this](Ui &) {
+        if (controller_) controller_->toggle_pause();
+    });
+    pause_->name = "player.pause";
+    pause_->set_fill(theme::kGlassFill);
+    icon("refresh", "Forward", PillButton::Style::Ghost, kH, [this](Ui &) {
+        if (controller_) controller_->seek_relative(seek_us(false));
+    });
+    next_ = &icon("skip", "Next episode", PillButton::Style::Ghost, kH, [this](Ui &ui) { play_next(ui); });
+    next_->name = "player.next";
+    next_->set_visible(!target_.queue.empty());
+    // As CloudStream's: where it is, and how long it all is.
+    time_ = &buttons.add<Label>("--:--");
+    time_->set_bold(true).set_font_size(theme::kCaption).set_padding({18, 0, 0, 0}).set_align(Align::Start, Align::Center);
+    duration_ = &buttons.add<Label>("");
+    duration_->set_color(theme::kTextSecondary).set_font_size(theme::kCaption).set_align(Align::Start, Align::Center);
+    buttons.add<View>().set_width(Dim::fill());
+    auto tool = [&](const char *text, const char *icon_name, const char *id, ClickHandler go) -> PillButton & {
+        auto &b = buttons.add<PillButton>(text, icon_name, PillButton::Style::Ghost, std::move(go), kToolH);
+        b.name = id;
+        b.set_align(Align::End, Align::Center);
+        return b;
+    };
+    tool("Sources", "link", "player.sources", [this](Ui &ui) { open_sources(ui); });
+    tool("Subtitles", "subtitles", "player.subtitles", [this](Ui &ui) { open_subtitles(ui); });
+    tool("Tracks", "audio", "player.tracks", [this](Ui &ui) { open_tracks(ui); });
+    // isThereEpisodes: more than one episode in the list.
+    tool("Episodes", "episodes", "player.episodes", [this](Ui &ui) { open_episodes(ui); }).set_visible(target_.episodes.size() > 1);
+    bar_->set_visible(false);
+
+    // Over the shade, which would dim them.
     subs_view_ = &add<SubtitleView>();
     subs_view_->set_width(Dim::fill()).set_height(Dim::fill());
     subs_view_->set_provider([this]() -> SubtitleView::Cues {
@@ -85,116 +195,45 @@ PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
     subs_view_->set_text_style(s_.settings->get_bool(settings::kSubtitleBox, false) ? SubtitleView::TextStyle::Box
                                                                                       : SubtitleView::TextStyle::Outline);
 
-    // Controls: one floating panel near the bottom (docs/design/redesign).
-    bar_ = &add<Column>(0);
-    bar_->set_align(Align::Stretch, Align::End);
-    bar_->set_padding({48, 0, 48, 48});
-    auto &panel = bar_->add<Column>(26);
-    panel.set_width(Dim::fill());
-    panel.set_background(theme::kGlass, 72);
-    panel.set_padding({52, 36, 52, 40});
-    auto &top = panel.add<wnk::ui::Row>(24);
-    top.set_width(Dim::fill());
-    auto &titles = top.add<Column>(4);
-    titles.set_width(Dim::fill());
-    title_ = &titles.add<Label>(target_.title, TextRole::Title);
-    title_->set_bold(true).set_font_size(56).set_max_lines(1);
-    auto &line = titles.add<wnk::ui::Row>(20);
-    auto &sub = line.add<Label>(target_.subtitle);
-    sub.set_color(theme::kTextSecondary).set_font_size(theme::kLabel);
-    sub.set_visible(!target_.subtitle.empty());
-    if (!target_.subtitle.empty()) line.add<Label>("·").set_font_size(theme::kLabel);
-    source_ = &line.add<Label>("");
-    source_->set_color(theme::kTextSecondary).set_font_size(theme::kLabel);
-    torrent_info_ = &line.add<Label>("");
-    torrent_info_->set_color(theme::kTextSecondary).set_font_size(theme::kLabel);
-    torrent_info_->set_visible(false);
-    status_ = &top.add<Label>("");
-    status_->set_color(theme::kTextSecondary).set_align(Align::End, Align::Center);
-    bar_badge_row_ = &top.add<wnk::ui::Row>(14);
-    bar_badge_row_->set_align(Align::End, Align::Center);
-
-    auto &timeline = panel.add<wnk::ui::Row>(24);
-    timeline.set_width(Dim::fill());
-    time_ = &timeline.add<Label>("--:--");
-    time_->set_bold(true).set_font_size(34).set_align(Align::Start, Align::Center);
-    // Focusable like CloudStream's time bar: Up from the buttons, Left/Right scrub.
-    progress_ = &timeline.add<SeekBar>(
-        [this](Ui &, int64_t at) {
-            if (controller_) controller_->seek(at);
-        },
-        [this](Ui &) { show_controls(); });
-    progress_->name = "player.seekbar";
-    progress_->set_width(Dim::fill()).set_align(Align::Start, Align::Center);
-    time_left_ = &timeline.add<Label>("");
-    time_left_->set_bold(true).set_font_size(34).set_align(Align::End, Align::Center);
-
-    auto &buttons = panel.add<wnk::ui::Row>(18);
-    buttons.set_width(Dim::fill());
-    buttons_row_ = &buttons;
-    buttons.set_focus_scope();
-    constexpr float kH = theme::kPillH;
-    auto icon = [&](const char *name, const char *label, ClickHandler go) -> PillButton & {
-        auto &b = buttons.add<PillButton>("", name, PillButton::Style::Glass, std::move(go), kH);
-        b.accessible_label = label;
-        return b;
-    };
-    icon("replay", "Back", [this](Ui &) {
-        if (controller_) controller_->seek_relative(-seek_us(false));
-    });
-    pause_ = &icon("pause", "Play or pause", [this](Ui &) {
-        if (controller_) controller_->toggle_pause();
-    });
-    pause_->name = "player.pause";
-    pause_->set_width(Dim::fixed(132));
-    icon("refresh", "Forward", [this](Ui &) {
-        if (controller_) controller_->seek_relative(seek_us(false));
-    });
-    next_ = &icon("skip", "Next episode", [this](Ui &ui) { play_next(ui); });
-    next_->name = "player.next";
-    next_->set_visible(!target_.queue.empty());
-    buttons.add<View>().set_width(Dim::fill());
-    buttons.add<PillButton>("Sources", "link", PillButton::Style::Glass, [this](Ui &ui) { open_sources(ui); }, kH)
-        .name = "player.sources";
-    buttons.add<PillButton>("Subtitles", "subtitles", PillButton::Style::Glass, [this](Ui &ui) { open_subtitles(ui); }, kH)
-        .name = "player.subtitles";
-    buttons.add<PillButton>("Tracks", "audio", PillButton::Style::Glass, [this](Ui &ui) { open_tracks(ui); }, kH).name =
-        "player.tracks";
-    // isThereEpisodes: more than one episode in the list.
-    auto &eps = buttons.add<PillButton>("Episodes", "more", PillButton::Style::Glass, [this](Ui &ui) { open_episodes(ui); }, kH);
-    eps.name = "player.episodes";
-    eps.set_visible(target_.episodes.size() > 1);
-    bar_->set_visible(false);
-
-    spinner_ = &add<Spinner>(96);
+    spinner_ = &add<WhiteSpinner>(96);
     spinner_->set_align(Align::Center, Align::Center);
     spinner_->set_visible(false);
 
-    // Starter HUD: shown at top-right on video start and with controls
+    // The quality tags, top right: at the start of the video by themselves, then with the controls.
     starter_hud_ = &add<wnk::ui::Row>();
     starter_hud_->set_width(Dim::fill());
     starter_hud_->set_align(Align::Stretch, Align::Start);
-    starter_hud_->set_padding({theme::kSafeX, 48, theme::kSafeX, 0});
+    starter_hud_->set_padding({theme::kSafeX, 62, theme::kSafeX, 0});
+    starter_hud_->add<View>().set_width(Dim::fill());
     starter_badge_row_ = &starter_hud_->add<wnk::ui::Row>(10);
-    starter_badge_row_->set_align(Align::End, Align::Start);
-    starter_badge_row_->set_padding({14, 8, 14, 8});
-    starter_badge_row_->set_background(theme::Color::hex(0x191B20D9), 24.0f);
     starter_hud_->set_visible(false);
 
-    // Loading overlay (CloudStream's link loading screen, with Skip loading).
-    auto &loading = add<Column>(26);
-    loading_view_ = &loading;
-    loading.set_width(Dim::fill()).set_height(Dim::fill());
-    loading.set_background(theme::kBackground);
-    loading.set_padding({theme::kSafeX, 380, theme::kSafeX, 80});
-    auto &lt = loading.add<Label>(target_.title, TextRole::Title);
-    lt.set_font_size(theme::kDisplay).set_bold(true).set_max_lines(2);
-    loading.add<Label>(target_.subtitle).set_color(theme::kTextSecondary);
-    loading_text_ = &loading.add<Label>("Loading links…");
-    loading_text_->set_muted(true).set_max_lines(3);
-    auto &lrow = loading.add<wnk::ui::Row>(18);
-    lrow.add<Spinner>(64).set_align(Align::Start, Align::Center);
-    skip_ = &lrow.add<PillButton>("Skip loading", "skip", PillButton::Style::Primary, [this](Ui &ui) { start_best(ui); }, theme::kPillH);
+    // While links are looked for (CloudStream's link loading screen, with Skip loading): the title
+    // over its artwork, as its page has them.
+    loading_view_ = &add<View>();
+    loading_view_->set_width(Dim::fill()).set_height(Dim::fill());
+    loading_view_->set_background(theme::kBackground);
+    auto &art = loading_view_->add<HeroArt>();
+    art.set_width(Dim::fill()).set_height(Dim::fill());
+    art.set_poster_top(265);  // in the middle of the screen
+    art.set_art({}, target_.poster_url);
+    auto &loading = loading_view_->add<Column>(14);
+    loading.set_width(Dim::fixed(theme::kSafeX + 1000)).set_height(Dim::fill());
+    loading.set_padding({theme::kSafeX, 0, 0, 0});
+    loading.set_justify(Align::Center);
+    loading.add<Label>(target_.title, TextRole::Title).set_font_size(theme::kDisplay).set_bold(true).set_max_lines(2);
+    auto &lsub = loading.add<Label>(target_.subtitle);
+    lsub.set_color(theme::kTextSecondary).set_font_size(theme::kBody).set_max_lines(1);
+    lsub.set_visible(!target_.subtitle.empty());
+    auto &lrow = loading.add<wnk::ui::Row>(20);
+    lrow.set_padding({0, 16, 0, 0});
+    loading_spinner_ = &lrow.add<WhiteSpinner>(48);
+    loading_spinner_->set_align(Align::Start, Align::Center);
+    loading_text_ = &lrow.add<Label>("Finding links…");
+    loading_text_->set_color(theme::kTextSecondary).set_font_size(theme::kLabel).set_max_lines(3).set_align(Align::Start, Align::Center);
+    auto &skip_row = loading.add<wnk::ui::Row>(0);
+    skip_row.set_padding({0, 12, 0, 0});
+    skip_ = &skip_row.add<PillButton>("Skip loading", "skip", PillButton::Style::Primary, [this](Ui &ui) { start_best(ui); }, theme::kPillH);
     skip_->name = "player.skip";
     skip_->set_visible(false);
 }
@@ -290,7 +329,7 @@ void PlayerScreen::links_changed() {
         ++usable;
         if (player::link_priority(l, prefs) >= player::kAutoSkipPriority) auto_skip = true;
     }
-    loading_text_->set_text(links_.empty() ? "Loading links…" : "Loading links… " + std::to_string(links_.size()) + " found");
+    loading_text_->set_text(links_.empty() ? "Finding links…" : "Finding links… " + std::to_string(links_.size()) + " found");
     if (usable > 0) {
         const bool was_hidden = !skip_->visible();
         skip_->set_text("Skip loading (" + std::to_string(usable) + ")");
@@ -319,6 +358,7 @@ void PlayerScreen::start_best(Ui &ui) {
 void PlayerScreen::no_links(const std::string &why, bool link_hints) {
     stop_playback();
     loading_view_->set_visible(true);
+    loading_spinner_->set_visible(false);
     skip_->set_visible(false);
     if (!link_hints) {
         loading_text_->set_text(why + ".");
@@ -362,9 +402,10 @@ void PlayerScreen::begin_torrent(Ui &ui, size_t index) {
     const runtime::Link &link = links_[index];
     WNK_LOGI(kCat, "playing link %zu: %s (torrent)", index, link.name.c_str());
     loading_view_->set_visible(true);
+    loading_spinner_->set_visible(true);
     loading_text_->set_text("Starting the torrent…");
     bar_->set_visible(true);
-    source_->set_text(link_label(link));
+    source_ = link_source(link);
     if (!s_.torrent) {
         errored_.insert(index);
         ui.toast("Torrents cannot be played here.", 3500);
@@ -424,9 +465,10 @@ void PlayerScreen::start_link(Ui &ui, const runtime::Link &link) {
     }
     // Settings → Network → Proxies: this provider's videos go through a free proxy; find one first.
     loading_view_->set_visible(true);
+    loading_spinner_->set_visible(true);
     loading_text_->set_text("Finding a proxy…");
     bar_->set_visible(true);
-    source_->set_text(link_label(link));
+    source_ = link_source(link);
     proxy_cancel_.cancel();
     proxy_cancel_ = wnk::async::CancellationSource();
     const size_t index = current_;
@@ -460,7 +502,7 @@ void PlayerScreen::open_link(Ui &ui, const runtime::Link &link, const std::strin
     variants_.clear();
     loading_view_->set_visible(false);
     bar_->set_visible(true);
-    source_->set_text(link_label(link));
+    source_ = link_source(link);
     ui.set_clear_color(wnk::render::kTransparent);
     std::shared_ptr<wnk::net::HttpTransport> http = s_.player_http ? s_.player_http : s_.ctx->http();
     if (!proxy.empty()) {
@@ -565,10 +607,8 @@ void PlayerScreen::next_mirror(Ui &ui) {
     no_links("No more links to try");
 }
 
-std::string PlayerScreen::link_label(const runtime::Link &l) const {
-    std::string label = l.name.empty() ? l.source : l.name;
-    for (const std::string &t : link_tags(l)) label += "  ·  " + t;
-    return label;
+std::string PlayerScreen::link_source(const runtime::Link &l) const {
+    return l.name.empty() ? l.source : l.name;  // its quality is in the tags at the top right
 }
 
 void PlayerScreen::populate_quality_badges(const runtime::Link &link, const wnk::media::PlaybackSnapshot *snap) {
@@ -625,12 +665,10 @@ void PlayerScreen::populate_quality_badges(const runtime::Link &link, const wnk:
         }
     };
 
-    populate(starter_badge_row_, 28.0f);
-    populate(bar_badge_row_, 28.0f);
+    populate(starter_badge_row_, 26.0f);
 
     const bool has_any = !info.resolution.empty() || info.dolby_vision || info.hdr || info.dolby_atmos;
     if (starter_hud_) starter_hud_->set_visible(has_any);
-    if (bar_badge_row_) bar_badge_row_->set_visible(has_any);
 }
 
 void PlayerScreen::show_controls() {
@@ -639,7 +677,7 @@ void PlayerScreen::show_controls() {
 
 bool PlayerScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
     if (!controller_ || e.phase == Phase::Release || up_next_ != nullptr) return false;
-    const bool hidden = bar_->opacity() < 0.5f;
+    const bool hidden = !controls_shown_;
     // Down on the bar's bottom row hides it at once (issue #44).
     if (!hidden && e.action == Action::Down && buttons_row_ != nullptr && ui.focused() != nullptr &&
         buttons_row_->is_ancestor_of(ui.focused())) {
@@ -647,6 +685,11 @@ bool PlayerScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
         return true;
     }
     show_controls();
+    // From the timeline to play/pause, not to whichever button is nearest the middle.
+    if (!hidden && e.action == Action::Down && ui.focused() == progress_) {
+        ui.focus(pause_);
+        return true;
+    }
     switch (e.action) {
         case Action::PlayPause:
             if (e.phase == Phase::Press) controller_->toggle_pause();
@@ -724,16 +767,17 @@ void PlayerScreen::update(Ui &ui, float dt) {
     }
     spinner_->set_visible(busy);
     poll_torrent(ui);
-    status_->set_text(s.state == PlayState::Playing ? "" : play_state_name(s.state));
     pause_->set_icon(s.state == PlayState::Paused ? "play" : "pause");
     const bool live = s.duration_us == kNoTime && (s.info.container == "dash" || s.info.container == "hls");
     progress_->set_times(s.position_us, s.duration_us);
+    info_->set_text(info_text(live));
     // While scrubbing the time shows the target (Media3 updates exo_position on every scrub move).
     const int64_t at = progress_->shown_position();
-    time_->set_text(clock_text(at));
-    time_left_->set_text(live ? std::string("LIVE")
-                         : s.duration_us == kNoTime || at == kNoTime ? std::string()
-                                                                     : "-" + clock_text(std::max<int64_t>(0, s.duration_us - at)));
+    time_->set_text(live ? std::string("LIVE") : clock_text(at));
+    duration_->set_text(live || s.duration_us == kNoTime ? std::string() : "/  " + clock_text(s.duration_us));
+    progress_->set_scrub_text(clock_text(at));
+    if (live && ui.focused() == progress_) ui.focus(pause_);
+    progress_->set_visible(!live);  // nothing to seek in
     // The bar stays while paused, ended or failed, over a dialog and while scrubbing. Opening and
     // seeking do not hold it (the spinner shows those): with slow sources it stayed up for 20 s.
     // The countdown restarts when playback starts or resumes, not only on a key press (issue #44).
@@ -744,8 +788,9 @@ void PlayerScreen::update(Ui &ui, float dt) {
                       s.state == PlayState::Stopped || ui.top_dialog() != nullptr || progress_->scrubbing();
     const bool visible = keep || ui.now_ms() - last_input_ms_ < kControlsHideMs;
     progress_->set_active(visible);
-    bar_->set_opacity(visible ? 1.0f : 0.0f);
-    subs_view_->set_bottom_margin(visible ? 0.44f : 0.07f);
+    update_controls(visible, dt);
+    subs_view_->set_visible(up_next_ == nullptr);  // the card would lie over them
+    subs_view_->set_bottom_margin(0.07f + 0.16f * bar_->opacity());  // they move with the controls
 
     if (starter_hud_ && starter_hud_->visible()) {
         if (playback_start_ms_ > 0) {
@@ -761,9 +806,36 @@ void PlayerScreen::update(Ui &ui, float dt) {
         } else {
             starter_hud_->set_opacity(1.0f);
         }
-        if (visible) starter_hud_->set_opacity(0.0f);  // the panel shows the same tags
+        starter_hud_->set_opacity(std::max(starter_hud_->opacity(), bar_->opacity()));
     }
     update_up_next(ui);
+}
+
+void PlayerScreen::update_controls(bool visible, float dt) {
+    controls_shown_ = visible;
+    controls_in_.rate = visible ? 18 : 11;
+    controls_in_.target = visible ? 100 : 0;
+    if (!controls_in_.settled()) controls_in_.step(dt);
+    const float in = std::clamp(controls_in_.value / 100, 0.0f, 1.0f);
+    bar_->set_opacity(in);
+    top_->set_translation({0, (in - 1) * 24});
+    bottom_->set_translation({0, (1 - in) * 32});
+}
+
+std::string PlayerScreen::info_text(bool live) const {
+    std::string text;
+    auto add = [&text](const std::string &s) {
+        if (!s.empty()) text += (text.empty() ? "" : "  ·  ") + s;
+    };
+    add(target_.subtitle);
+    add(source_);
+    if (!live && duration_us_ != kNoTime && duration_us_ > 0 && position_us_ != kNoTime && position_us_ < duration_us_) {
+        const std::time_t end = std::time(nullptr) + static_cast<std::time_t>((duration_us_ - position_us_) / 1000000);
+        char buf[24];
+        std::strftime(buf, sizeof buf, "Ends at %H:%M", std::localtime(&end));
+        add(buf);
+    }
+    return text;
 }
 
 void PlayerScreen::open_sources(Ui &ui) {
@@ -832,7 +904,7 @@ void PlayerScreen::open_subtitles(Ui &ui) {
     if (current) ui.focus(current);
 }
 
-void PlayerScreen::select_external_subtitle(Ui &ui, size_t index) {
+void PlayerScreen::select_external_subtitle(Ui &ui, size_t index, bool by_itself) {
     if (index >= subtitles_.size() || !s_.http) return;
     wnk::net::HttpRequest req;
     req.url = core::canonical_http_url(subtitles_[index].url);
@@ -847,7 +919,7 @@ void PlayerScreen::select_external_subtitle(Ui &ui, size_t index) {
         req.headers.emplace_back(k, v);
     }
     if (!own_agent) req.headers.emplace_back("User-Agent", player::kCloudStreamUserAgent);
-    ui.toast("Loading subtitles…", 1500);
+    if (!by_itself) ui.toast("Loading subtitles…", 1500);
     const bool sent = s_.http->send(req, {}, life_.weak(), [this, index](wnk::net::HttpResponse res) {
         Ui *u = this->ui();
         if (!res.ok()) {
@@ -883,7 +955,7 @@ void PlayerScreen::auto_select_subtitles() {
     for (size_t i : order) {
         if (!settings::subtitle_matches(subtitles_[i].lang, tag)) continue;
         WNK_LOGI(kCat, "subtitles: auto-selecting file %zu (%s)", i, tag.c_str());
-        if (Ui *u = this->ui()) select_external_subtitle(*u, i);
+        if (Ui *u = this->ui()) select_external_subtitle(*u, i, /*by_itself=*/true);
         return;
     }
     for (const TrackInfo &t : tracks_) {
@@ -1041,16 +1113,16 @@ void PlayerScreen::play_next(Ui &ui) {
 void PlayerScreen::show_up_next(Ui &ui) {
     if (up_next_ != nullptr) return;
     up_next_ = &add<Column>(24);
-    up_next_->set_align(Align::Start, Align::End);
-    up_next_->set_padding({64, 0, 0, 64});
+    up_next_->set_align(Align::End, Align::End);
+    up_next_->set_padding({0, 0, theme::kSafeX, 64});
     up_next_->set_focus_scope(true, true);
     auto &card = up_next_->add<Column>(24);
-    card.set_width(Dim::fixed(900));
-    card.set_background(theme::kGlass, 60);
+    card.set_width(Dim::fixed(760));
+    card.set_background(theme::kGlass, 44);
     card.set_padding(Insets::all(40));
     up_next_text_ = &card.add<Label>("");
     up_next_text_->set_color(theme::kTextSecondary);
-    card.add<Label>(target_.queue.front().name).set_bold(true).set_font_size(48).set_max_lines(2).set_width(Dim::fill());
+    card.add<Label>(target_.queue.front().name).set_bold(true).set_font_size(theme::kHeadline).set_max_lines(2).set_width(Dim::fill());
     auto &row = card.add<wnk::ui::Row>(18);
     auto &now = row.add<PillButton>("Play now", "skip", PillButton::Style::Primary, [this](Ui &u) { play_next(u); }, theme::kPillH);
     now.name = "player.upnext.play";

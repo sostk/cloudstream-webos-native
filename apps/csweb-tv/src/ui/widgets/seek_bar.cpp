@@ -14,8 +14,8 @@ using player::Scrub;
 
 namespace {
 constexpr float kHeight = 44;  // room for the knob
-constexpr float kTrack = 16;
-constexpr float kKnob = 30;    // larger when focused
+constexpr float kTrack = 8, kTrackLit = 14;
+constexpr float kKnob = 20, kKnobLit = 38;
 }  // namespace
 
 SeekBar::SeekBar(SeekFn on_seek, ScrubFn on_scrub) : on_seek_(std::move(on_seek)), on_scrub_(std::move(on_scrub)) {
@@ -43,7 +43,14 @@ void SeekBar::commit(Ui &ui, int64_t target) {
     if (target != Scrub::kNone && on_seek_) on_seek_(ui, target);
 }
 
-void SeekBar::update(Ui &ui, float) {
+SeekBar &SeekBar::set_scrub_text(std::string text) {
+    scrub_text_ = std::move(text);
+    return *this;
+}
+
+void SeekBar::update(Ui &ui, float dt) {
+    lit_.target = ui.is_focused(this) ? 100 : 0;  // Smoothed settles within 0.05: in percent
+    if (!lit_.settled()) lit_.step(dt);
     if (scrub_.active()) commit(ui, scrub_.finish(static_cast<int64_t>(ui.now_ms())));
 }
 
@@ -72,15 +79,21 @@ void SeekBar::on_focus_changed(Ui &ui, bool focused) {
 void SeekBar::draw(Ui &ui) {
     auto &r = ui.renderer();
     const wnk::Rect f = frame();
-    const wnk::Rect track{f.x, f.y + (f.h - kTrack) * 0.5f, f.w, kTrack};
-    r.fill_rect(track, ui.fade(theme::kTrack), kTrack * 0.5f);
+    const float lit = lit_.value / 100, h = kTrack + (kTrackLit - kTrack) * lit, knob = kKnob + (kKnobLit - kKnob) * lit;
+    const wnk::Rect track{f.x, f.y + (f.h - h) * 0.5f, f.w, h};
+    r.fill_rect(track, ui.fade(theme::kText.with_alpha(0.3f)), h * 0.5f);
     const int64_t at = shown_position();
-    const float frac = duration_us_ > 0 && at != Scrub::kNone
-                           ? std::clamp(static_cast<float>(at) / static_cast<float>(duration_us_), 0.0f, 1.0f)
-                           : 0.0f;
-    if (frac > 0) r.fill_rect({track.x, track.y, std::max(kTrack, track.w * frac), kTrack}, ui.fade(theme::kAccent), kTrack * 0.5f);
-    const float knob = ui.is_focused(this) ? 44 : kKnob, cx = track.x + track.w * frac;
+    if (duration_us_ <= 0 || at == Scrub::kNone) return;  // live: no place in it
+    const float frac = std::clamp(static_cast<float>(static_cast<double>(at) / static_cast<double>(duration_us_)), 0.0f, 1.0f);
+    const float cx = track.x + track.w * frac;
+    if (frac > 0) r.fill_rect({track.x, track.y, std::max(h, track.w * frac), h}, ui.fade(theme::kAccent), h * 0.5f);
     r.fill_rect({cx - knob * 0.5f, f.y + (f.h - knob) * 0.5f, knob, knob}, ui.fade(theme::kFocusFill), knob * 0.5f);
+    if (!scrub_.active() || scrub_text_.empty()) return;
+    const wnk::render::TextStyle s{ui.theme().bold, 40, ui.fade(theme::kOnFocus)};
+    const float w = r.measure_text(s, scrub_text_) + 48, th = r.line_height(s) + 16;
+    const float x = std::clamp(cx - w * 0.5f, f.x, std::max(f.x, f.x + f.w - w)), y = f.y - th - 12;
+    r.fill_rect({x, y, w, th}, ui.fade(theme::kFocusFill), th * 0.5f);
+    r.draw_text(s, {x + 24, y + 8 + r.ascent(s)}, scrub_text_);
 }
 
 }  // namespace csweb::ui

@@ -136,6 +136,12 @@ void draw_fade(Ui &ui, const wnk::Rect &r, wnk::render::Color c) {
     ui.renderer().draw_image(fade_texture(ui.renderer()), r, ui.fade(c));
 }
 
+void draw_fade_down(Ui &ui, const wnk::Rect &r, wnk::render::Color c, bool up) {
+    const auto down = fade_texture(ui.renderer(), true);
+    if (up) ui.renderer().draw_image(down, r, ui.fade(c), {0, 1, 1, -1});
+    else ui.renderer().draw_image(down, r, ui.fade(c));
+}
+
 // ---- HeroArt --------------------------------------------------------------------------------------
 
 namespace {

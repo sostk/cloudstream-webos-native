@@ -28,6 +28,7 @@
 #include "wnk/app/wake_lock.hpp"
 #include "wnk/media/controller.hpp"
 #include "wnk/media/subtitle_view.hpp"
+#include "wnk/ui/anim.hpp"
 #include "wnk/ui/navigation.hpp"
 
 #include <memory>
@@ -77,13 +78,15 @@ class PlayerScreen : public wnk::ui::Screen {
     void no_links(const std::string &why, bool link_hints = true);
     void stop_playback();
     void show_controls();
+    void update_controls(bool visible, float dt);  // fades and slides them
+    std::string info_text(bool live) const;         // episode, source, when it ends
     void open_sources(wnk::ui::Ui &ui);
     void open_subtitles(wnk::ui::Ui &ui);
     // CloudStream's Tracks dialog (player_select_tracks): the stream's video qualities, then its audio.
     void open_tracks(wnk::ui::Ui &ui);
     // Plays the current link again with `q` (automatic when empty), where it was.
     void set_quality(wnk::ui::Ui &ui, player::PinnedQuality q);
-    void select_external_subtitle(wnk::ui::Ui &ui, size_t index);
+    void select_external_subtitle(wnk::ui::Ui &ui, size_t index, bool by_itself = false);
     void auto_select_subtitles();
     void open_subtitle_delay(wnk::ui::Ui &ui);
     int64_t seek_us(bool controls_hidden) const;
@@ -95,7 +98,7 @@ class PlayerScreen : public wnk::ui::Screen {
     void update_up_next(wnk::ui::Ui &ui);  // last in update(): may replace this screen
     void play_episode(wnk::ui::Ui &ui, size_t index);
     void open_episodes(wnk::ui::Ui &ui);
-    std::string link_label(const runtime::Link &l) const;
+    std::string link_source(const runtime::Link &l) const;
     void populate_quality_badges(const runtime::Link &link, const wnk::media::PlaybackSnapshot *snap = nullptr);
 
     app::Services &s_;
@@ -141,16 +144,20 @@ class PlayerScreen : public wnk::ui::Screen {
     wnk::ui::View *loading_view_ = nullptr;
     wnk::ui::Label *loading_text_ = nullptr;
     PillButton *skip_ = nullptr;
+    wnk::ui::Spinner *loading_spinner_ = nullptr;
     // Controls
     wnk::media::SubtitleView *subs_view_ = nullptr;
-    wnk::ui::Column *bar_ = nullptr;
-    wnk::ui::Label *time_left_ = nullptr;
+    wnk::ui::View *bar_ = nullptr;         // all the controls, on their shade
+    wnk::ui::Column *top_ = nullptr, *bottom_ = nullptr;
+    bool controls_shown_ = true;
+    wnk::ui::Smoothed controls_in_;        // 0..100, on their way in or out
+    wnk::ui::Label *duration_ = nullptr;
     wnk::ui::Column *up_next_ = nullptr;
     wnk::ui::Label *up_next_text_ = nullptr;
     double up_next_at_ms_ = 0;
     bool remove_up_next_ = false;
-    wnk::ui::Label *title_ = nullptr, *status_ = nullptr, *time_ = nullptr, *source_ = nullptr;
-    wnk::ui::Row *bar_badge_row_ = nullptr;
+    wnk::ui::Label *title_ = nullptr, *info_ = nullptr, *time_ = nullptr;
+    std::string source_;
     SeekBar *progress_ = nullptr;
     PillButton *pause_ = nullptr;
     wnk::ui::Spinner *spinner_ = nullptr;
@@ -158,7 +165,7 @@ class PlayerScreen : public wnk::ui::Screen {
     bool was_playing_ = false;               // the previous frame's state was Playing
     wnk::ui::Row *buttons_row_ = nullptr;     // the bar's bottom row: Down there hides the bar
 
-    // Starter HUD (shown at video start and with controls)
+    // The quality tags, top right: at the start of the video and with the controls
     wnk::ui::Row *starter_hud_ = nullptr;
     wnk::ui::Row *starter_badge_row_ = nullptr;
     double playback_start_ms_ = 0;

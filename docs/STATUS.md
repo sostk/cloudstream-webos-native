@@ -73,6 +73,17 @@ start, setup and profile screens. The flows are unchanged.
   there: "Roadies Rebirth". TMDB's notice is in Settings, About. Checked
   on the LG C1 (2026-12-16): 13 of 13 photos for a film 0.75 s after its details, the names row for "Roadies Rebirth".
 
+## Player controls redrawn (2026-12-16, 0.10.9)
+No panel: the title (top left), the quality tags (top right), a timeline from margin to margin and one row of buttons
+stand on the picture, which darkens softly at the top and bottom. Only what has focus is filled. The timeline is thin,
+thickens with focus, and shows the target time over its knob while jumping. Position and length replace the time left;
+"Ends at" is beside the source. Live streams show "LIVE" and no timeline. The controls fade and slide, and subtitles move
+with them. Looking for links shows the title over its artwork. The up-next card is at the right. Down from the timeline
+goes to play/pause; subtitles that turn on by themselves show no message. Sources, Subtitles, Tracks, Episodes, jump times
+and auto-hide are unchanged. Extensions: a repository's address stays on one line. ctest 146/146, Python 32 (1 skipped),
+check-package passed. Host screenshots: evidence/app-host/20261216-player (the host shows no video: the picture behind
+the controls was added). Not yet run on the TV.
+
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
 and fades into the page; a poster-only title has its poster blurred over all of it and sharp at the right; wide

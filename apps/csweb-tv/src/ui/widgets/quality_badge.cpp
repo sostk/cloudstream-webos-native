@@ -42,9 +42,9 @@ void QualityBadge::draw(wnk::ui::Ui &ui) {
     if (text_.empty()) return;
     auto &r = ui.renderer();
     const auto &f = frame();
-    r.fill_rect(f, ui.fade(theme::kAccent), 14.0f);
+    r.fill_rect(f, ui.fade(theme::kScrim.with_alpha(0.62f)), 12.0f);  // over the video's corner: quiet
 
-    wnk::render::TextStyle s{ui.theme().bold, font_size_, ui.fade(theme::kOnAccent)};
+    wnk::render::TextStyle s{ui.theme().bold, font_size_, ui.fade(theme::kText)};
     const float text_w = r.measure_text(s, text_);
     const float x = f.x + (f.w - text_w) * 0.5f;
     const float y = f.y + (f.h - r.line_height(s)) * 0.5f + r.ascent(s);

@@ -51,7 +51,7 @@ struct ItemRow {
     Column *text;
     wnk::ui::Row *buttons;
 };
-ItemRow item_row(Column &list, const std::string &title, const std::string &detail) {
+ItemRow item_row(Column &list, const std::string &title, const std::string &detail, int lines = 2) {
     auto &row = list.add<wnk::ui::Row>(20);
     row.set_width(Dim::fill());
     row.set_padding({30, 20, 24, 20});
@@ -62,7 +62,7 @@ ItemRow item_row(Column &list, const std::string &title, const std::string &deta
     text.set_width(Dim::fill());
     text.set_align(Align::Start, Align::Center);
     text.add<Label>(title).set_bold(true).set_font_size(34);
-    if (!detail.empty()) text.add<Label>(detail, TextRole::Small).set_color(theme::kTextMuted).set_max_lines(2);
+    if (!detail.empty()) text.add<Label>(detail, TextRole::Small).set_color(theme::kTextMuted).set_max_lines(lines);
     auto &buttons = row.add<wnk::ui::Row>(12);
     buttons.set_align(Align::End, Align::Center);
     return {&row, &text, &buttons};
@@ -107,7 +107,7 @@ void ExtensionsScreen::rebuild() {
         size_t count = 0;
         for (const auto &p : installed) count += p.repository_url == r.url;
         auto row = item_row(*list_, r.name.empty() ? r.url : r.name,
-                            r.url + "  ·  " + std::to_string(count) + " installed");
+                            std::to_string(count) + " installed  ·  " + r.url, 1);
         const plugins::RepositoryData repo = r;
         auto &open = row.buttons->add<PillButton>("Plugins", "chevron-right", PillButton::Style::Glass,
                                                   [this, repo](Ui &ui) { s_.router->open_repository(ui, repo); }, 80);

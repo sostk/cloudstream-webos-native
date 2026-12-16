@@ -87,6 +87,8 @@ void round_corners(wnk::ui::Ui &ui, const wnk::Rect &r, float radius, const wnk:
 
 // `c` from solid at the left of `r` to clear at its right, smoothly (one stretched texture).
 void draw_fade(wnk::ui::Ui &ui, const wnk::Rect &r, wnk::render::Color c);
+// The same from the top down, or (`up`) from the bottom up.
+void draw_fade_down(wnk::ui::Ui &ui, const wnk::Rect &r, wnk::render::Color c, bool up = false);
 
 // Between two colours, t 0..1.
 wnk::render::Color mix(wnk::render::Color a, wnk::render::Color b, float t);
