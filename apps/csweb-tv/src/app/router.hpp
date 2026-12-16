@@ -48,7 +48,8 @@ class Router {
     Router(Services &services, wnk::ui::Navigator &nav);
 
     enum class Tab { Home, Search, Library, Extensions, Settings };
-    void open_tab(wnk::ui::Ui &ui, Tab tab);
+    // False when that tab is already on screen: it stays as it is.
+    bool open_tab(wnk::ui::Ui &ui, Tab tab);
     void open_search(wnk::ui::Ui &ui, const std::string &query);
     // `resume`: play the show's resume episode once the details have loaded (Continue watching).
     void open_details(wnk::ui::Ui &ui, const std::string &provider, const runtime::SearchResult &item, bool resume = false);
@@ -70,6 +71,7 @@ class Router {
     wnk::ui::Navigator &nav() { return nav_; }
 
  private:
+    void drop_to_root(wnk::ui::Ui &ui);
     Services &s_;
     wnk::ui::Navigator &nav_;
 };

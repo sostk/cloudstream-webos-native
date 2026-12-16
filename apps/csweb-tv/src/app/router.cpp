@@ -15,19 +15,35 @@ namespace csweb::app {
 
 Router::Router(Services &services, wnk::ui::Navigator &nav) : s_(services), nav_(nav) {}
 
-void Router::open_tab(wnk::ui::Ui &ui, Tab tab) {
-    nav_.pop_to_root(ui);  // Home is the root
+// To Home without the pages above it fading out over what comes next: they carry the menu, which must
+// look as if it never moved.
+void Router::drop_to_root(wnk::ui::Ui &ui) {
+    while (nav_.depth() > 1) ui.retire(nav_.take_top(ui));
+}
+
+bool Router::open_tab(wnk::ui::Ui &ui, Tab tab) {
+    wnk::ui::Screen *top = nav_.top();
+    const bool here = (tab == Tab::Home && dynamic_cast<ui::HomeScreen *>(top)) ||
+                      (tab == Tab::Search && dynamic_cast<ui::SearchScreen *>(top)) ||
+                      (tab == Tab::Library && dynamic_cast<ui::LibraryScreen *>(top)) ||
+                      (tab == Tab::Extensions && dynamic_cast<ui::ExtensionsScreen *>(top)) ||
+                      (tab == Tab::Settings && dynamic_cast<ui::SettingsScreen *>(top));
+    if (here) return false;
+    drop_to_root(ui);  // Home is the root
     switch (tab) {
-        case Tab::Home: break;
+        case Tab::Home:
+            if (auto *home = dynamic_cast<ui::HomeScreen *>(nav_.top())) home->fade_page(ui);
+            break;
         case Tab::Search: nav_.push(ui, std::make_unique<ui::SearchScreen>(s_)); break;
         case Tab::Library: nav_.push(ui, std::make_unique<ui::LibraryScreen>(s_)); break;
         case Tab::Extensions: nav_.push(ui, std::make_unique<ui::ExtensionsScreen>(s_)); break;
         case Tab::Settings: nav_.push(ui, std::make_unique<ui::SettingsScreen>(s_)); break;
     }
+    return true;
 }
 
 void Router::open_search(wnk::ui::Ui &ui, const std::string &query) {
-    nav_.pop_to_root(ui);
+    drop_to_root(ui);
     auto &screen = static_cast<ui::SearchScreen &>(nav_.push(ui, std::make_unique<ui::SearchScreen>(s_)));
     screen.start_query(ui, query);
 }

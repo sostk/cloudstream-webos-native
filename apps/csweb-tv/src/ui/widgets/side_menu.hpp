@@ -8,6 +8,7 @@
 
 #include "app/router.hpp"
 
+#include "wnk/ui/anim.hpp"
 #include "wnk/ui/navigation.hpp"
 #include "wnk/ui/widgets.hpp"
 
@@ -41,18 +42,27 @@ class SideMenu : public wnk::ui::View {
 };
 
 // A screen with the menu. Only Left opens it: Down from the last row, or past a short one, must not end
-// up in the menu because it happens to be the nearest thing below.
+// up in the menu because it happens to be the nearest thing below. The page fades in when it opens; the
+// menu, the same on every page, stands still.
 class MenuScreen : public wnk::ui::Screen {
  public:
     using Screen::Screen;
     // Starts in the page, not in the menu it was chosen from.
     void on_show(wnk::ui::Ui &ui) override;
+    void fade_page(wnk::ui::Ui &ui);
 
  protected:
+    void update(wnk::ui::Ui &ui, float dt) override;
     bool on_action(wnk::ui::Ui &ui, const wnk::input::ActionEvent &e) override;
     SideMenu &add_menu(app::Router &router, SideMenu::Item current);
     virtual void focus_page(wnk::ui::Ui &ui);  // the page's first control, or the one it starts on
     SideMenu *menu_ = nullptr;
+
+ private:
+    void set_page_opacity(float opacity);
+    void return_to_page(wnk::ui::Ui &ui);  // to the control the menu was opened from
+    wnk::ui::Tween fade_;
+    const wnk::ui::View *last_ = nullptr;  // that control; may be gone, so only ever compared
 };
 
 }  // namespace csweb::ui

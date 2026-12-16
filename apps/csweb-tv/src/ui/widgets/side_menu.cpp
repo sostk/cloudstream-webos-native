@@ -14,6 +14,7 @@ using namespace wnk::ui;
 namespace {
 constexpr float kItemW = 144, kItemH = 118, kIcon = 42, kRadius = 32;
 constexpr float kAvatar = 72;
+constexpr double kPageFadeMs = 180;
 
 // Text centred on x, with its line box starting at y.
 void centred(Ui &ui, const wnk::render::TextStyle &s, const std::string &text, float x, float y) {
@@ -115,11 +116,12 @@ SideMenu::SideMenu(app::Router &router, Item current) {
         entries_.push_back(&e);
         if (item == current) current_ = &e;
     };
-    auto tab = [&router](Tab t) { return [&router, t](Ui &ui) { router.open_tab(ui, t); }; };
-    entry(Item::Home, "Home", "home", [this, current, &router](Ui &ui) {
-        router.open_tab(ui, Tab::Home);
-        if (current == Item::Home && on_leave) on_leave(ui);
-    });
+    auto tab = [this, &router](Tab t) {
+        return [this, &router, t](Ui &ui) {
+            if (!router.open_tab(ui, t) && on_leave) on_leave(ui);
+        };
+    };
+    entry(Item::Home, "Home", "home", tab(Tab::Home));
     entry(Item::Search, "Search", "search", tab(Tab::Search));
     entry(Item::Library, "Library", "bookmark", tab(Tab::Library));
     entry(Item::Extensions, "Extensions", "extensions", tab(Tab::Extensions));
@@ -158,7 +160,7 @@ void SideMenu::update(Ui &ui, float dt) {
 
 SideMenu &MenuScreen::add_menu(app::Router &router, SideMenu::Item current) {
     menu_ = &add<SideMenu>(router, current);
-    menu_->on_leave = [this](Ui &ui) { focus_page(ui); };
+    menu_->on_leave = [this](Ui &ui) { return_to_page(ui); };
     return *menu_;
 }
 
@@ -168,7 +170,44 @@ void MenuScreen::focus_page(Ui &ui) {
 
 void MenuScreen::on_show(Ui &ui) {
     Screen::on_show(ui);
+    if (opacity() < 1) fade_page(ui);  // just pushed
     if (menu_ != nullptr && (ui.focused() == nullptr || ui.has_focus_within(menu_))) focus_page(ui);
+}
+
+void MenuScreen::set_page_opacity(float opacity) {
+    for (const auto &c : children()) if (c.get() != menu_) c->set_opacity(opacity);
+}
+
+void MenuScreen::return_to_page(Ui &ui) {
+    std::vector<View *> todo;
+    for (const auto &c : children()) if (c.get() != menu_) todo.push_back(c.get());
+    while (!todo.empty()) {
+        View *v = todo.back();
+        todo.pop_back();
+        if (v == last_ && v->focusable()) {
+            ui.focus(v);
+            return;
+        }
+        for (const auto &c : v->children()) todo.push_back(c.get());
+    }
+    focus_page(ui);
+}
+
+void MenuScreen::fade_page(Ui &ui) {
+    fade_.start(0, 1, ui.now_ms(), kPageFadeMs);
+    set_opacity(1);
+    set_page_opacity(0);
+}
+
+void MenuScreen::update(Ui &ui, float dt) {
+    Screen::update(ui, dt);
+    // The Navigator fades and slides a new screen as a whole, menu included: the page alone instead.
+    set_opacity(1);
+    set_translation({0, 0});
+    if (ui.focused() != nullptr && ui.has_focus_within(this) && !ui.has_focus_within(menu_)) last_ = ui.focused();
+    if (fade_.duration_ms <= 0) return;
+    set_page_opacity(fade_.value(ui.now_ms()));
+    if (fade_.done(ui.now_ms())) fade_ = Tween{};
 }
 
 bool MenuScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
