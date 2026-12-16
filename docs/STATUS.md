@@ -22,7 +22,7 @@ panels instead of centred dialogs, floating player controls and an up-next card,
 start, setup and profile screens. The flows are unchanged.
 - Arrows: only Left opens the side menu; Up and Down stay in their column in Settings; Home's source button
   is reached with Up from the hero's buttons.
-- Kit a487bdc. Host: ctest 144/144, `python3 -m unittest discover -s tests` 32 run, 1 skipped.
+- Kit 96b0388. Host: ctest 146/146, `python3 -m unittest discover -s tests` 32 run, 1 skipped.
   `webos-release` csweb-tv-ipk builds, check-package passed (99.1 MB).
 - Screens: evidence/app-host/20261216-redesign/ (host build, test plugin).
 - After the first review: poster-only heroes are filled with the blurred poster, the fade is dithered (no
@@ -87,9 +87,12 @@ the controls was added). On the LG C1 (2026-12-16,
 and took the subtitles with them; about 20 ms a frame in the player; both long repository addresses on one line; no
 warnings in the log. Later the same day: a jump along the timeline (83 ms), the up-next card and its Back, "LIVE" without
 a timeline.
-- Live streams that stopped after 30 s (#61): a PlayZTV DASH stream did so on the LG C1. Cause and fix in
-  docs/kit-patches/0008-dash-live-by-time.md: the kit followed the segment list by number, and lists named by time start
-  from 1 each time. ctest 146/146 with the new test. In 0.10.10; not yet run on the TV.
+- Live streams that stopped after 30 s (#61): the kit read only the first Period of a live MPD, so playback ended when
+  the server went on in another (programme change, ad break). Fixed in kit 96b0388, found and checked with the real
+  PlayZTV plugin on the PC (25 min, four changes): docs/kit-patches/0008-dash-live-by-time.md. In 0.10.11, installed on
+  the LG C1 2026-12-16; not yet watched there past such a change.
+- Tabs: the side menu stands still and only the page fades in; choosing the open tab returns to the control left.
+  Tiles: a thin focus ring instead of the white block. Checked on the PC; in 0.10.11.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu

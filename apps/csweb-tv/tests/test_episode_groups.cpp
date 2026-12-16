@@ -72,7 +72,8 @@ TEST("opens_on_season_one_not_on_the_specials") {
     CHECK_EQ(first_group(g)->first.season, 1);
     CHECK_EQ(first_group(g, 2)->first.season, 2);
     CHECK_EQ(first_group(g, 9)->first.season, 2);  // gone: the nearest
-    CHECK_EQ(first_group(group_episodes({ep(0, 1)}))->first.season, 0);
+    const auto specials = group_episodes({ep(0, 1)});
+    CHECK_EQ(first_group(specials)->first.season, 0);
     const std::map<EpisodeGroup, std::vector<Episode>> none;
     CHECK(first_group(none) == none.end());
 }

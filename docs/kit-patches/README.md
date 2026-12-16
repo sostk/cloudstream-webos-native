@@ -1,13 +1,13 @@
 # Kit patches
 
-The project builds on Native App Kit `a487bdc677fa90e1f54a21f7458326f42cc09530` (upstream `main`,
-moved to 2026-12-16) with one patch not upstream yet, [0008 live DASH by segment time](0008-dash-live-by-time.md).
-`external/webos-native-app-kit` is a checkout of that commit with the `*.patch` files here applied, made or checked by
-`tools/fetch-kit.sh` (which holds the pinned commit; CI uses it too):
+The project builds on Native App Kit `96b0388d97d811dd732fc854b108ee68fd5e5a35` (upstream `main`,
+moved to 2026-12-16) with no patches. `external/webos-native-app-kit` is a checkout of that commit with
+any `*.patch` files here applied (none now), made or checked by `tools/fetch-kit.sh` (which holds the
+pinned commit; CI uses it too):
 
     tools/fetch-kit.sh
 
-Until then the project carried six patches on `e10f35ecd6e27987cc866b28caea6be66a023fcc`. All six were
+Earlier the project carried six patches on `e10f35ecd6e27987cc866b28caea6be66a023fcc`. All six were
 offered upstream on 2026-10-20 as separate pull requests (one commit each, with extra tests and guide
 updates, checked with `tools/test.sh` host-debug and host-asan; 0006 also under ThreadSanitizer) and
 were merged:
@@ -38,6 +38,9 @@ and upstream as a pull request.
 | Live DASH follows new segments by the clock between MPD updates and keeps every rendition of the bitrate ladder listed (stalls with dropped frames, and switches landing up to 30 s in the past, on the LG C1; test stream: `tools/abr-test/`, project PR #7) | https://github.com/Native-Webos/webos-native-app-kit/pull/9 | `937da4f` |
 | The controller reads the source on its own thread, so a waiting read no longer starves the decoder; it pauses the backend and the clock to buffer when a stream runs dry instead of letting Starfish drop every late frame; live DASH joins behind the edge of every rendition by its longest segments (stutter and dropped frames on live DASH, LG C1) | https://github.com/Native-Webos/webos-native-app-kit/pull/10 | `5b07b2d` |
 | The controller fails on a backend error instead of playing on over a black picture, names the call a stuck playback thread is in, and reports a seek's target as the position until it is on screen (issues #15 and #18; [0007](0007-backend-error-seek-target.md)) | https://github.com/Native-Webos/webos-native-app-kit/pull/12 | `7fe49ab` |
+
+Kit `96b0388` (2026-12-16, issue #61) follows live DASH from Period to Period and by segment time; see
+[0008](0008-dash-live-by-time.md).
 
 Kit `a487bdc` (moved to 2026-12-16 from `ff3011e`) plays through Starfish on webOS 1 and 2, loads
 libcurl by its older SONAMEs (locking OpenSSL 1.0), fails SDL's exported window where the compositor
