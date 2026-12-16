@@ -230,13 +230,41 @@ std::vector<std::string> search_providers(const std::vector<runtime::Provider> &
 }
 
 std::vector<runtime::Provider> home_providers(const std::vector<runtime::Provider> &valid,
-                                              const std::set<std::string> &chosen_types) {
+                                              const std::set<std::string> &chosen_types,
+                                              const std::vector<std::string> &pinned) {
+    // Later in `pinned` is nearer the top; -1: not pinned.
+    auto rank = [&](const runtime::Provider &p) {
+        const auto it = std::find(pinned.begin(), pinned.end(), p.name);
+        return it == pinned.end() ? -1 : static_cast<int>(it - pinned.begin());
+    };
     std::vector<runtime::Provider> out;
     for (const auto &p : valid) {
-        if (p.has_main_page && supports_any(p, chosen_types)) out.push_back(p);
+        if (!p.has_main_page) continue;
+        const bool nsfw = !p.types.empty() && std::all_of(p.types.begin(), p.types.end(), [](const auto &t) { return t == "NSFW"; });
+        const bool by_pin = rank(p) >= 0 && (!nsfw || chosen_types.count("NSFW") != 0);
+        if (by_pin || supports_any(p, chosen_types)) out.push_back(p);
     }
-    std::stable_sort(out.begin(), out.end(), [](const auto &a, const auto &b) { return lower(a.name) < lower(b.name); });
+    std::stable_sort(out.begin(), out.end(), [&](const auto &a, const auto &b) {
+        const int ra = rank(a), rb = rank(b);
+        return ra != rb ? ra > rb : lower(a.name) < lower(b.name);
+    });
     return out;
+}
+
+std::vector<std::string> pinned_providers(const SettingsStore &s) {
+    std::vector<std::string> out;
+    const nlohmann::json j = s.get(kPinnedProviders);
+    if (!j.is_array()) return out;
+    for (const auto &v : j) if (v.is_string()) out.push_back(v.get<std::string>());
+    return out;
+}
+
+void toggle_pinned(SettingsStore &s, const std::string &provider) {
+    auto v = pinned_providers(s);
+    const auto it = std::find(v.begin(), v.end(), provider);
+    if (it != v.end()) v.erase(it);
+    else v.push_back(provider);
+    s.set(kPinnedProviders, v);
 }
 
 const std::vector<DnsChoice> &dns_choices() {

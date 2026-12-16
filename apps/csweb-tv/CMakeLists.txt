@@ -201,6 +201,7 @@ add_executable(csweb-tv
         src/ui/widgets/cloud_hills.cpp
         src/ui/widgets/glass.cpp
         src/ui/widgets/glass_dialog.cpp
+        src/ui/widgets/page_keys.cpp
         src/ui/widgets/icons.cpp
         src/ui/widgets/link_row.cpp
         src/ui/widgets/pill_button.cpp

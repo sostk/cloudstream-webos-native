@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The app's dialogs: the kit's modal Dialog (title, message, body, buttons, focus trapped, Back
-// dismisses) as a card at the right of the screen, sliding in over a darkened screen. It is as tall as
-// what it holds, up to the screen's height. Its buttons are the app's own (PillButton). A body with more than fits should hold
+// dismisses) as a card at the right of the screen, sliding in over a darkened screen; one that only asks
+// (no body) stands in the middle. It is as tall as what it holds, up to the screen's height. Its buttons are the app's own (PillButton). A body with more than fits should hold
 // a ScrollView of Dim::fill() height.
 #pragma once
 
 #include "wnk/ui/navigation.hpp"
 
+#include <functional>
 #include <string>
 
 namespace csweb::ui {
@@ -24,14 +25,18 @@ class GlassDialog : public wnk::ui::Dialog {
     wnk::ui::Column &add_list(float gap = 14);
     static constexpr float content_width(float panel_width) { return panel_width - 2 * kPadding; }
     void set_panel_width(float width);
+    void set_title_size(float size);
+    std::function<bool(wnk::ui::Ui &, const wnk::input::ActionEvent &)> on_key;  // before the dialog; true: done
     wnk::ui::Button &add_button(std::string text, wnk::ui::ClickHandler on_click = {});
 
  protected:
     void layout_content(wnk::ui::Ui &ui, const wnk::Rect &content) override;
     void update(wnk::ui::Ui &ui, float dt) override;
+    bool on_action(wnk::ui::Ui &ui, const wnk::input::ActionEvent &e) override;
     void draw(wnk::ui::Ui &ui) override;
 
  private:
+    bool asks() const;  // only a question and its buttons
     float natural_height(wnk::ui::Ui &ui, wnk::Size room);
 };
 

@@ -50,6 +50,19 @@ Column &GlassDialog::add_list(float gap) {
 
 void GlassDialog::set_panel_width(float width) { children().front()->set_width(Dim::fixed(width)); }
 
+void GlassDialog::set_title_size(float size) {
+    for (const auto &c : children().front()->children()) {
+        if (auto *l = dynamic_cast<Label *>(c.get())) {
+            l->set_font_size(size);
+            return;
+        }
+    }
+}
+
+bool GlassDialog::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
+    return (on_key && on_key(ui, e)) || Dialog::on_action(ui, e);
+}
+
 Button &GlassDialog::add_button(std::string text, ClickHandler on_click) {
     View &row = *children().front()->children().back();
     return row.add<PillButton>(std::move(text), "", PillButton::Style::Glass, [this, on_click](Ui &ui) {
@@ -66,12 +79,21 @@ float GlassDialog::natural_height(Ui &ui, wnk::Size room) {
     float h = panel.measure(ui, room).h;  // a part that fills counts as inner_h in it
     for (const auto &v : body().children()) {
         if (!v->visible() || v->height().kind != Dim::Fill) continue;
-        if (dynamic_cast<ScrollView *>(v.get()) == nullptr || v->children().empty()) return room.h;
+        // The scrolling list itself, or a row with one in it.
+        const View *list = v.get();
+        if (dynamic_cast<const ScrollView *>(list) == nullptr) {
+            const View *inside = nullptr;
+            for (const auto &c : v->children()) if (dynamic_cast<const ScrollView *>(c.get()) != nullptr) inside = c.get();
+            list = inside;
+        }
+        if (list == nullptr || list->children().empty()) return room.h;
         const float w = inner_w - body().padding().horizontal() - v->padding().horizontal();
-        h += v->children().front()->measure(ui, {w, 100000}).h + v->padding().vertical() - inner_h;
+        h += list->children().front()->measure(ui, {w, 100000}).h + v->padding().vertical() - inner_h;
     }
     return std::min(h, room.h);
 }
+
+bool GlassDialog::asks() const { return const_cast<GlassDialog *>(this)->body().children().empty(); }
 
 void GlassDialog::layout_content(Ui &ui, const wnk::Rect &c) {
     View &panel = *children().front();
@@ -82,6 +104,11 @@ void GlassDialog::layout_content(Ui &ui, const wnk::Rect &c) {
     if (body().height().kind != Dim::Auto) body().set_height(Dim::automatic());
     const float h = natural_height(ui, room);
     if (body().height().kind != body_height.kind) body().set_height(body_height);
+    // A question in the middle of the screen; a list or a form down the right side.
+    if (asks()) {
+        panel.layout(ui, {c.x + (c.w - room.w) * 0.5f, c.y + (c.h - h) * 0.5f, room.w, h});
+        return;
+    }
     // From the top, so a list that changes while it is open does not move its title.
     panel.layout(ui, {c.x + c.w - room.w - kMargin, c.y + kMargin, room.w, h});
 }
@@ -89,7 +116,8 @@ void GlassDialog::layout_content(Ui &ui, const wnk::Rect &c) {
 void GlassDialog::update(Ui &ui, float dt) {
     Dialog::update(ui, dt);  // fades the panel in
     View &panel = *children().front();
-    panel.set_translation({(1 - panel.opacity()) * kSlide, 0});
+    if (asks()) panel.set_translation({0, 0});
+    else panel.set_translation({(1 - panel.opacity()) * kSlide, 0});
 }
 
 void GlassDialog::draw(Ui &ui) {

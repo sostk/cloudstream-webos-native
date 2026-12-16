@@ -23,6 +23,7 @@ class TypeChips : public wnk::ui::Grid {
     TypeChips(int columns, Handler on_change);  // columns 0: a wrapping row
     // Rebuilds the chips for these providers with `selected` checked.
     void set(const std::vector<runtime::Provider> &providers, const std::set<std::string> &selected);
+    TypeChips &set_chip_height(float h);  // before set()
     const std::set<std::string> &selected() const { return selected_; }
 
  protected:
@@ -37,6 +38,7 @@ class TypeChips : public wnk::ui::Grid {
     Handler on_change_;
     std::set<std::string> selected_;
     bool flow_ = false;
+    float chip_h_ = 72;
 };
 
 }  // namespace csweb::ui

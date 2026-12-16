@@ -30,6 +30,7 @@ inline constexpr const char *kPreferMediaTypes = "prefer_media_type_key_2";
 inline constexpr const char *kSearchTypes = "search_pref_tags";
 inline constexpr const char *kSearchSuggestions = "search_suggestions_enabled";  // on by default
 inline constexpr const char *kHomeTypes = "home_pref_homepage";
+inline constexpr const char *kPinnedProviders = "user_pinned_providers";  // DataStoreHelper.pinnedProviders, oldest first
 inline constexpr const char *kQualityPref = "quality_pref_key";
 inline constexpr const char *kAutoplayNext = "autoplay_next_key";
 inline constexpr const char *kSeekOn = "android_tv_interface_on_seek_key";
@@ -87,9 +88,13 @@ std::vector<runtime::Provider> preferred_providers(const std::vector<runtime::Pr
 std::vector<std::string> search_providers(const std::vector<runtime::Provider> &all, const Filters &f,
                                           const std::set<std::string> &chosen_types);
 // HomeFragment.selectHomepage: providers with a home page supporting one of the chosen types, by
-// lower-case name (pinned providers are not built).
+// lower-case name; the pinned ones come first, the last pinned at the top, whatever their types (one
+// that is NSFW only needs that type chosen).
 std::vector<runtime::Provider> home_providers(const std::vector<runtime::Provider> &valid,
-                                              const std::set<std::string> &chosen_types);
+                                              const std::set<std::string> &chosen_types,
+                                              const std::vector<std::string> &pinned = {});
+std::vector<std::string> pinned_providers(const SettingsStore &s);
+void toggle_pinned(SettingsStore &s, const std::string &provider);
 
 // A string set setting (JSON array of strings); `def` when unset or not an array.
 std::set<std::string> get_set(const SettingsStore &s, const std::string &key, const std::set<std::string> &def);

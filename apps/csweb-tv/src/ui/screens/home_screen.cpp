@@ -7,6 +7,7 @@
 #include "ui/theme/theme.hpp"
 #include "ui/widgets/art.hpp"
 #include "ui/widgets/glass_dialog.hpp"
+#include "ui/widgets/page_keys.hpp"
 #include "ui/widgets/pill_button.hpp"
 #include "ui/widgets/poster_card.hpp"
 #include "ui/widgets/side_menu.hpp"
@@ -837,36 +838,95 @@ void HomeScreen::show_hero(const runtime::Details &d) {
     art_->set_art(d.background_url, d.poster_url);
 }
 
+namespace {
+// Beside a source in the picker: pins it to the top. Seen on a pinned source and on the row in focus.
+class PinButton : public PillButton {
+ public:
+    PinButton(bool pinned, ClickHandler on_click)
+        : PillButton("", pinned ? "pin-filled" : "pin", Style::Ghost, std::move(on_click), kHeight), pinned_(pinned) {
+        accessible_label = pinned ? "Unpin" : "Pin to the top";
+    }
+    static constexpr float kHeight = 66;
+
+ protected:
+    void update(Ui &ui, float dt) override {
+        PillButton::update(ui, dt);
+        set_opacity(pinned_ || ui.has_focus_within(parent()) ? 1 : 0);
+    }
+
+ private:
+    bool pinned_;
+};
+
+// One letter of the strip down the left of a long list: in focus, the list shows its first source.
+class LetterButton : public Button {
+ public:
+    LetterButton(char letter, float height, std::function<void(Ui &)> on_reach, ClickHandler on_click)
+        : Button(std::string(1, letter), std::move(on_click)), on_reach_(std::move(on_reach)) {
+        set_focus_ring(false);
+        set_padding({});
+        set_size(44, height);
+        name = std::string("letter.") + letter;
+    }
+
+ protected:
+    void on_focus_changed(Ui &ui, bool focused) override {
+        Button::on_focus_changed(ui, focused);
+        if (focused && on_reach_) on_reach_(ui);
+    }
+    void draw(Ui &ui) override {
+        auto &r = ui.renderer();
+        const wnk::Rect f = frame();
+        const bool focused = ui.is_focused(this);
+        if (focused) r.fill_rect({f.x, f.y + (f.h - 40) * 0.5f, f.w, 40}, ui.fade(theme::kFocusFill), 14);
+        const wnk::render::TextStyle s{ui.theme().bold, focused ? 30.0f : 25.0f, ui.fade(focused ? theme::kOnFocus : theme::kTextSecondary)};
+        r.draw_text(s, {f.x + (f.w - r.measure_text(s, text())) * 0.5f, f.y + (f.h - r.line_height(s)) * 0.5f + r.ascent(s)}, text());
+    }
+
+ private:
+    std::function<void(Ui &)> on_reach_;
+};
+
+char initial(const std::string &name) {
+    const char c = name.empty() ? '#' : name[0];
+    return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c >= 'A' && c <= 'Z' ? c : '#';
+}
+constexpr size_t kLettersFrom = 12;  // sources: fewer are in view at once
+}  // namespace
+
 void HomeScreen::open_provider_picker(Ui &ui) {
     // HomeFragment.selectHomepage (home_select_mainpage): type chips that narrow the list, then a single
-    // choice of None, Random and the providers left by the language and media settings, the current one
-    // checked. On a TV the two parts are labelled and look different: the chips are small toggles, the
-    // sources a list of wide rows; focus starts on the current source.
-    static constexpr float kGap = 14, kTileHeight = 84;
-    static constexpr float kContent = GlassDialog::kContentWidth;
-    auto dialog = std::make_unique<GlassDialog>("Choose a source", "The home page shows one source at a time.");
+    // choice of None, Random and the providers left by the language and media settings, the pinned ones
+    // first and the current one checked. Focus starts on the current source. CloudStream pins by holding
+    // a row; here Right goes to the row's pin. A long list has its letters at the left (Left from a row)
+    // and moves by pages with CH up and down.
+    static constexpr float kWidth = 700, kContent = GlassDialog::content_width(kWidth);
+    auto dialog = std::make_unique<GlassDialog>("Choose a source");
     GlassDialog *dlg = dialog.get();
+    dlg->set_panel_width(kWidth);
+    dlg->set_title_size(46);
     const auto valid = settings::preferred_providers(s_.plugins->providers(), settings::read_filters(*s_.settings), true);
     auto fill = std::make_shared<std::function<void(const std::set<std::string> &)>>();
 
     dlg->body().set_padding({});
-    auto &types_label = dlg->body().add<Label>("Types");
-    types_label.set_bold(true).set_padding({8, 0, 0, 0});
-    // A wrapping row of chips at their own widths (up to ten, CloudStream's tvtypes_chips).
-    auto &chips = dlg->body().add<TypeChips>(0, [this, fill](Ui &, const std::set<std::string> &types) {
+    auto &strip = dlg->body().add<ScrollView>(Axis::Horizontal);
+    strip.set_width(Dim::fixed(kContent + 16)).set_height(Dim::fixed(76));
+    auto &chips = strip.add<TypeChips>(0, [this, fill](Ui &, const std::set<std::string> &types) {
         settings::put_set(*s_.settings, settings::kHomeTypes, types);
         (*fill)(types);
     });
-    chips.set_width(Dim::fixed(kContent + 16)).set_padding({8, 0, 8, 0});
+    chips.set_chip_height(60).set_padding({8, 8, 8, 8});
 
-    auto &heading = dlg->body().add<Label>("Sources");
-    heading.set_bold(true);
-    heading.set_padding({8, 14, 0, 0});  // apart from the chips: a new part of the dialog
-    auto &scroll = dlg->body().add<ScrollView>();
-    scroll.set_width(Dim::fixed(kContent + 16)).set_height(Dim::fill());
-    scroll.margin = 110;
-    auto *grid = &scroll.add<Column>(kGap);
-    grid->set_padding({8, 8, 8, 8});
+    // The letters stand in the panel's left edge, so the rows keep their place under the title.
+    auto &area = dlg->body().add<wnk::ui::Row>(0);
+    area.set_width(Dim::fixed(kContent + 16)).set_height(Dim::fill());
+    auto *letters = &area.add<Column>(0);
+    letters->set_align(Align::Start, Align::Center);
+    auto &scroll = area.add<ScrollView>();
+    scroll.set_width(Dim::fill()).set_height(Dim::fill());
+    scroll.margin = 150;
+    auto *list = &scroll.add<Column>(6);
+    list->set_padding({8, 8, 8, 8});
     // As HomeViewModel.loadAndCancel(fromUI = true): None and a provider are stored as chosen; Random
     // picks one now and stores that provider.
     auto choose = [this, dlg](const std::string &value) {
@@ -879,27 +939,81 @@ void HomeScreen::open_provider_picker(Ui &ui) {
         };
     };
     auto current = std::make_shared<View *>(nullptr);
-    *fill = [this, grid, &heading, valid, choose, current](const std::set<std::string> &types) {
-        grid->clear_children();
+    std::weak_ptr<std::function<void(const std::set<std::string> &)>> again = fill;  // its own rows hold it
+    auto jump = std::make_shared<std::map<char, View *>>();  // a letter: its first source not pinned
+    *fill = [this, list, letters, &scroll, jump, valid, choose, current, again](const std::set<std::string> &types) {
+        list->clear_children();
+        letters->clear_children();
+        jump->clear();
         *current = nullptr;
-        auto tile = [&](const std::string &text, const std::string &icon, const std::string &value, bool chosen) {
-            auto &b = grid->add<PillButton>(text, chosen ? "check" : icon, PillButton::Style::Glass, choose(value), kTileHeight);
-            b.set_width(Dim::fixed(kContent));
+        auto add_row = [&](const std::string &text, const std::string &icon, const std::string &value, bool chosen) {
+            auto &row = list->add<wnk::ui::Row>(8);
+            row.set_width(Dim::fill());
+            auto &b = row.add<PillButton>(text, chosen ? "check" : icon, PillButton::Style::Ghost, choose(value), PinButton::kHeight);
+            b.set_width(Dim::fill());
+            b.set_selected(chosen);
+            b.name = "provider." + value;
             if (chosen) *current = &b;
-            return &b;
+            return &row;
         };
-        tile("None", "", kNoneProvider, provider_.empty());
-        tile("Random", "refresh", kRandomProvider, false);
-        // Then the providers by lower-case name (pinned providers are not built).
-        const auto providers = settings::home_providers(valid, types);
-        for (const auto &p : providers) tile(p.name, "", p.name, p.name == provider_)->name = "provider." + p.name;
-        heading.set_text(providers.empty() ? "Sources · none for these types"
-                                           : "Sources · " + std::to_string(providers.size()));
+        add_row("None", "", kNoneProvider, provider_.empty());
+        add_row("Random", "refresh", kRandomProvider, false);
+        const auto pinned = settings::pinned_providers(*s_.settings);
+        const auto providers = settings::home_providers(valid, types, pinned);
+        for (const auto &p : providers) {
+            auto *row = add_row(p.name, "", p.name, p.name == provider_);
+            const bool is_pinned = std::find(pinned.begin(), pinned.end(), p.name) != pinned.end();
+            const std::string name = p.name;
+            if (!is_pinned) jump->emplace(initial(name), row->children().front().get());
+            row->add<PinButton>(is_pinned, [this, list, types, again, name](Ui &ui) {
+                const auto fill_again = again.lock();
+                if (!fill_again) return;
+                settings::toggle_pinned(*s_.settings, name);
+                // The rows, this button among them, are made again; what is needed after is copied first.
+                Ui &u = ui;
+                View *rows = list;
+                const std::string wanted = "provider." + name;
+                (*fill_again)(types);
+                for (const auto &r : rows->children()) {
+                    for (const auto &c : r->children()) if (c->name == wanted) u.focus(c.get());
+                }
+            }).name = "pin." + name;
+        }
+        letters->set_visible(providers.size() >= kLettersFrom);
+        if (letters->visible()) {
+            const float h = std::min(44.0f, 760.0f / static_cast<float>(jump->size()));
+            for (const auto &[letter, row] : *jump) {
+                View *to = row;
+                letters->add<LetterButton>(letter, h, [to, &scroll](Ui &) { scroll.scroll_to(to->frame().y - scroll.frame().y - 8); },
+                                           [to](Ui &ui) { ui.focus(to); });
+            }
+        }
+        if (providers.empty()) list->add<Label>("No sources of these types.").set_color(theme::kTextSecondary).set_padding({30, 12, 0, 12});
     };
     const auto types = settings::get_set(*s_.settings, settings::kHomeTypes, settings::default_chip_types());
     chips.set(valid, types);
     (*fill)(types);
-    dlg->add_button("Close");
+    dlg->on_key = [list, letters, &chips, jump, fill](Ui &u, const wnk::input::ActionEvent &e) {
+        using wnk::input::Action;
+        View *at = u.focused();
+        if (at == nullptr || e.phase == wnk::input::Phase::Release) return false;
+        // Left from a source to its own letter, Right back to the letter's first source.
+        static const std::string kRow = "provider.";
+        if (e.action == Action::Left && letters->visible() && at->name.rfind(kRow, 0) == 0) {
+            const std::string want = std::string("letter.") + initial(at->name.substr(kRow.size()));
+            View *go = nullptr;
+            for (const auto &l : letters->children()) if (l->name == want || go == nullptr) go = l.get();
+            if (go != nullptr) u.focus(go);
+            return go != nullptr;
+        }
+        if (e.action == Action::Right && u.has_focus_within(letters)) {
+            const auto it = jump->find(at->name.back());
+            if (it != jump->end()) u.focus(it->second);
+            return true;
+        }
+        if (e.action == Action::Down && u.has_focus_within(&chips)) return u.focus_within(list);  // not the letters
+        return page_list(u, *list, e);
+    };
     ui.show_dialog(std::move(dialog));
     if (*current != nullptr) ui.focus(*current);
 }

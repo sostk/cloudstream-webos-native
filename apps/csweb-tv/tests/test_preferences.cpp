@@ -166,3 +166,15 @@ TEST("subtitle_language_matching") {
     CHECK(!subtitle_matches("English", ""));
     CHECK_EQ(subtitle_languages().front().name, std::string("None"));
 }
+
+TEST("pinned_providers_lead_the_home_list") {
+    wnk::async::WorkerPool pool(1);
+    SettingsStore s(nullptr, pool);
+    const std::vector<Provider> all = {prov("b", {"Movie"}), prov("A", {"Movie"}), prov("live", {"Live"}), prov("x", {"NSFW"}),
+                                       prov("nohome", {"Movie"}, "en", false)};
+    for (const char *n : {"b", "live", "x", "nohome"}) toggle_pinned(s, n);
+    CHECK(names(home_providers(all, {"Movie"}, pinned_providers(s))) == (std::vector<std::string>{"live", "b", "A"}));
+    CHECK(names(home_providers(all, {"NSFW"}, pinned_providers(s))) == (std::vector<std::string>{"x", "live", "b"}));
+    toggle_pinned(s, "live");
+    CHECK(pinned_providers(s) == (std::vector<std::string>{"b", "x", "nohome"}));
+}

@@ -19,6 +19,11 @@ TypeChips::TypeChips(int columns, Handler on_change)
     set_focus_scope();
 }
 
+TypeChips &TypeChips::set_chip_height(float h) {
+    chip_h_ = h;
+    return *this;
+}
+
 float TypeChips::flow(Ui &ui, float width, const wnk::Point *origin) {
     float x = 0, y = 0, line_h = 0;
     for (const auto &c : children()) {
@@ -38,6 +43,16 @@ float TypeChips::flow(Ui &ui, float width, const wnk::Point *origin) {
 
 wnk::Size TypeChips::measure_content(Ui &ui, wnk::Size available) {
     if (!flow_) return Grid::measure_content(ui, available);
+    if (available.w >= 1e5f) {  // in a sideways scroller: one line, as wide as it comes
+        float w = 0, h = 0;
+        for (const auto &c : children()) {
+            if (!c->visible()) continue;
+            const wnk::Size s = c->measure(ui, {1e6f, 1e6f});
+            w += s.w + (w > 0 ? kGap : 0);
+            h = std::max(h, s.h);
+        }
+        return {w + padding().horizontal(), h};
+    }
     return {available.w, flow(ui, available.w, nullptr)};
 }
 
@@ -61,7 +76,7 @@ void TypeChips::set(const std::vector<runtime::Provider> &providers, const std::
                 if (on_change_) on_change_(ui, selected_);
                 return;
             }
-        }, 72);
+        }, chip_h_);
         b.name = "chip." + label;
     }
     refresh();
