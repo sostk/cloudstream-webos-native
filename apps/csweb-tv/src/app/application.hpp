@@ -35,6 +35,7 @@ class Application : public wnk::app::Delegate {
     Services services_;
     std::unique_ptr<settings::SettingsStore> settings_;
     std::unique_ptr<library::LibraryStore> library_;
+    std::unique_ptr<library::HomePagesStore> home_pages_;
     std::unique_ptr<runtime::RuntimeClient> runtime_;
     std::unique_ptr<torrent::TorrentService> torrent_;
     std::unique_ptr<net::ProxyPool> proxy_;

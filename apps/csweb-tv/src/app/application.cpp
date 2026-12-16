@@ -101,6 +101,9 @@ void Application::on_start(wnk::app::Context &ctx) {
     if (services_.profiles.selected() != 0) library_->switch_profile(services_.profiles.selected());
     else library_->load();
     services_.library = library_.get();
+    home_pages_ = std::make_unique<library::HomePagesStore>(ctx.store(), ctx.pool(), ctx.dispatcher());
+    home_pages_->load([this] { services_.home_pages_loaded.emit(); });
+    services_.home_pages = home_pages_.get();
 
     if (auto transport = ctx.http()) {
         http_ = std::make_unique<wnk::net::HttpClient>(transport, ctx.pool(), ctx.dispatcher());

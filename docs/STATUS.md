@@ -36,6 +36,13 @@ start, setup and profile screens. The flows are unchanged.
   into. Found there and fixed: wide pictures sent as posters now fill the hero, long source names are cut
   before they reach the poster.
 
+## Home remembers each source's last page (2026-12-16)
+The rows and featured title of the four sources used last are kept (library/home_pages: names, addresses and
+posters; 12 rows of 20; live titles 3 hours, the rest 7 days) and shown at once at start and when a source is
+chosen. Rows are replaced in place when the source answers, the selected title stays selected, rows it no longer
+sends go, and a source that fails clears them and shows its message. Checked on the host over two starts with
+the plugin runtime paused; ctest 145/145. Not yet on the TV.
+
 ## Home while loading (2026-12-16)
 Home keeps its layout from the start: the title watched last is the hero (Resume) while the source loads, and
 stays there at start until Another pick or the next visit; pulsing shapes stand in for the rows, and for the
@@ -43,8 +50,7 @@ hero too when there is no history. Until the source answers it says "Loading …
 when the source is changed or its plugin is replaced; other plugins leave Home alone. The splash waits for
 the stored plugins to be read (4 s at most). Checked on the host with the plugin runtime paused (app start,
 slow source, changed source, plugin that does not load); replacing the shown source's plugin was not run.
-ctest 144/144. Next: remember each source's last Home page.
-
+ctest 144/144. 
 On the LG C1 the same day, 0.10.2 then 0.10.3 over 0.10.1. 0.10.2 opened on a live match that was days old, so
 live titles are now left out of that hero and have no progress bar or minutes left in Continue watching. A
 wide picture sent as a poster is shown whole, clear of the title, with a fade under the clock. Checked on the

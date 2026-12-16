@@ -5,6 +5,7 @@
 #pragma once
 
 #include "core/signal.hpp"
+#include "library/home_pages.hpp"
 #include "library/library_store.hpp"
 #include "plugins/plugin_data.hpp"
 #include "plugins/plugin_manager.hpp"
@@ -31,6 +32,8 @@ struct Services {
     plugins::PluginDataStore *plugin_data = nullptr;
     settings::SettingsStore *settings = nullptr;
     library::LibraryStore *library = nullptr;
+    library::HomePagesStore *home_pages = nullptr;
+    core::Signal home_pages_loaded;  // the kept Home pages have been read (soon after start)
     Router *router = nullptr;
     wnk::net::HttpClient *http = nullptr;     // null without a network stack
     // The player's own transport: it keeps the cookies streaming servers set (Set-Cookie on a

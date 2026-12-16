@@ -103,7 +103,7 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     buttons.set_padding({0, 18, 0, 0});
     hero_play_ = &buttons.add<PillButton>("Details", "play", PillButton::Style::Primary, [this](Ui &ui) {
         if (resume_hero_) open_resume(ui, library::first_resumable(resume_));
-        else if (!hero_item_.url.empty()) s_.router->open_details(ui, provider_, hero_item_);
+        else if (!hero_item_.url.empty()) s_.router->open_details(ui, rows_source(), hero_item_);
     }, theme::kPillH);
     hero_play_->name = "home.hero.open";
     hero_info_ = &buttons.add<PillButton>("Another pick", "refresh", PillButton::Style::Glass,
@@ -183,6 +183,9 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     add_menu(*s_.router, SideMenu::Item::Home);
     show_loading();
 
+    pages_sub_ = s_.home_pages_loaded.subscribe([this] {
+        if (phase_ == Phase::Loading && rows_.empty()) show_loading();
+    });
     plugins_sub_ = s_.plugins_changed.subscribe([this] {
         if (Ui *u = ui()) refresh(*u);
     });
@@ -208,7 +211,7 @@ void HomeScreen::on_show(Ui &ui) {
     if (used_ && keep_resume_) {
         // Back from somewhere else: from now on the hero is the source's.
         keep_resume_ = false;
-        if (resume_hero_ && !rows_.empty()) pick_hero();
+        if (resume_hero_ && fresh_) pick_hero();
     }
     if (!shown_) ui.focus(menu_->current());
     shown_ = true;
@@ -258,8 +261,8 @@ void HomeScreen::rebuild_resume() {
     update_because();
     if (phase_ == Phase::Loading || resume_hero_) {
         // The library has been read, or changed under the hero.
-        if (can_resume()) show_resume_hero();
-        else if (resume_hero_ && rows_.empty()) show_loading();
+        if (can_resume() && !kept_hero_) show_resume_hero();
+        else if (resume_hero_ && !fresh_) show_loading();
         else if (resume_hero_) pick_hero();
     }
     resume_title_->set_visible(!resume_.empty());
@@ -314,18 +317,83 @@ void HomeScreen::clear_page() {
     hero_seen_.clear();
     hero_set_ = false;
     failed_ = false;
+    fresh_ = page_done_ = kept_hero_ = false;
+    kept_.reset();
+    page_hero_.reset();
+}
+
+bool HomeScreen::show_kept_page() {
+    auto page = s_.home_pages->get().get(loading_for_, library::now_ms());
+    if (!page) return false;
+    for (auto &r : page->rows) {
+        Row &row = row_for(r.name, r.horizontal);
+        row.kept = true;
+        row.order = static_cast<int>(rows_.size());
+        row.items = std::move(r.items);
+        rebuild_row(row);
+    }
+    kept_ = std::move(page->hero);
+    return true;
+}
+
+void HomeScreen::show_kept_hero() {
+    hero_item_ = kept_->item;
+    hero_set_ = true;
+    show_hero(kept_->details);
+    kept_hero_ = true;
+    phase_ = Phase::Loading;
+    hero_info_->set_visible(false);  // nothing to pick from yet
+}
+
+void HomeScreen::drop_row(size_t i) {
+    rows_box_->remove_child(rows_[i]->rail);
+    rows_box_->remove_child(rows_[i]->title);
+    rows_.erase(rows_.begin() + static_cast<std::ptrdiff_t>(i));
+}
+
+void HomeScreen::finish_page() {
+    page_done_ = true;
+    if (failed_) return;  // a section that failed this time keeps last time's row
+    Ui *u = ui();
+    for (size_t i = rows_.size(); i-- > 0;) {
+        if (!rows_[i]->kept) continue;
+        const bool held = u != nullptr && u->has_focus_within(rows_[i]->rail);
+        drop_row(i);
+        if (held && !rows_.empty()) u->focus_within(rows_[std::min(i, rows_.size() - 1)]->rail);
+    }
+    keep_page();
+}
+
+void HomeScreen::keep_page() {
+    if (!page_done_ || failed_) return;
+    std::vector<const Row *> in_order;
+    for (const auto &r : rows_) in_order.push_back(r.get());
+    std::stable_sort(in_order.begin(), in_order.end(), [](const Row *a, const Row *b) { return a->order < b->order; });
+    library::HomePage page;
+    for (const Row *r : in_order) page.rows.push_back({r->name, r->horizontal, r->items});
+    page.hero = page_hero_;
+    s_.home_pages->put(provider_, std::move(page));
 }
 
 void HomeScreen::show_loading() {
     phase_ = Phase::Loading;
     waited_ = 0;
-    hero_in_ = 0;
     state_->set_visible(false);
-    rows_skeleton_->set_loading(true);
     const std::string name = wanted_provider();
+    loading_for_ = name;
+    if (!rows_.empty() || show_kept_page()) {
+        rows_skeleton_->set_loading(false);
+        rows_skeleton_->set_visible(false);
+    } else {
+        rows_skeleton_->set_loading(true);
+    }
     rows_loading_->set_text(name.empty() ? "Loading your plugins…" : "Loading " + name + "…");
-    if (can_resume()) {
+    if (can_resume() && (keep_resume_ || !kept_)) {
         show_resume_hero();
+        return;
+    }
+    if (kept_) {
+        show_kept_hero();
         return;
     }
     resume_hero_ = false;
@@ -352,7 +420,7 @@ void HomeScreen::show_resume_hero() {
     }
     hero_meta_->set_text(line);
     hero_play_->set_text("Resume");
-    hero_info_->set_visible(!rows_.empty());  // nothing to pick from yet
+    hero_info_->set_visible(fresh_);  // nothing to pick from yet
     art_->set_art({}, r.show.poster_url);
 }
 
@@ -376,7 +444,16 @@ void HomeScreen::show_message(const std::string &text, StateAction action) {
     hero_skeleton_->set_loading(false);
     rows_skeleton_->set_loading(false);
     rows_skeleton_->set_visible(false);
+    Ui *u = ui();
+    const bool held = u != nullptr && u->has_focus_within(rows_box_);
+    if (!fresh_) {  // last time's rows do not stand under "could not be loaded"
+        rows_.clear();
+        rows_box_->clear_children();
+        kept_hero_ = false;
+        kept_.reset();
+    }
     state_text(text, action);
+    if (held && !fresh_) u->focus(state_button_->visible() ? static_cast<View *>(state_button_) : provider_button_);
 }
 
 void HomeScreen::retry(Ui &ui) {
@@ -411,7 +488,7 @@ void HomeScreen::refresh(Ui &ui) {
     const std::string want = chosen_provider();
     if (want.empty() && s_.plugins->loading()) {
         // The stored source may still load, or it was shown and its plugin is being replaced.
-        if (phase_ != Phase::Loading || !provider_.empty()) {
+        if (phase_ != Phase::Loading || !provider_.empty() || loading_for_ != stored) {
             clear_page();
             provider_.clear();
             show_loading();
@@ -432,12 +509,14 @@ void HomeScreen::refresh(Ui &ui) {
     // Other plugins coming and going leave the page alone; so does a message about this source, which
     // has its own Try again.
     if (want == provider_ && !want.empty() &&
-        (!rows_.empty() || !requests_.empty() || !pending_.empty() || phase_ == Phase::Message)) return;
+        (fresh_ || !requests_.empty() || !pending_.empty() || phase_ == Phase::Message)) return;
     load(ui, want);
 }
 
 void HomeScreen::load(Ui &ui, const std::string &provider) {
-    clear_page();
+    // Last time's rows of this source stay where they are until its own come.
+    if (phase_ == Phase::Loading && !fresh_ && !rows_.empty() && loading_for_ == provider) cancel_requests();
+    else clear_page();
     provider_ = provider;
     provider_button_->set_text(provider.empty() ? "Source: none" : provider);
     if (provider.empty()) {
@@ -502,15 +581,15 @@ void HomeScreen::update(Ui &ui, float dt) {
     if (phase_ == Phase::Loading) {
         waited_ += std::min(dt, 0.1f);
         const std::string name = wanted_provider();
-        if (rows_.empty() && waited_ > kSlowSeconds && resume_hero_) {
+        if (!fresh_ && waited_ > kSlowSeconds && (resume_hero_ || kept_hero_)) {
             rows_loading_->set_text(name.empty() ? "Your plugins are taking a while to load…" : name + " is taking a while to load…");
-        } else if (rows_.empty() && waited_ > kSlowSeconds && !state_->visible()) {
+        } else if (!fresh_ && waited_ > kSlowSeconds && !state_->visible()) {
             rows_loading_->set_text("");
             hero_skeleton_->set_shapes({});
             // Nothing to choose from before the first plugin is in.
             state_text(name.empty() ? "Your plugins are taking a while to load…" : name + " is taking a while to load…",
                        s_.plugins->providers().empty() ? StateAction::None : StateAction::ChooseSource);
-        } else if (!rows_.empty() && waited_ > kHeroWaitSeconds && !hero_asked_.url.empty()) {
+        } else if (fresh_ && waited_ > kHeroWaitSeconds && !hero_asked_.url.empty()) {
             show_item_as_hero(hero_asked_);
         }
     }
@@ -531,16 +610,16 @@ void HomeScreen::update(Ui &ui, float dt) {
 }
 
 HomeScreen::Row &HomeScreen::row_for(const std::string &name, bool horizontal) {
-    for (auto &r : rows_) if (r->name == name) return *r;
+    for (auto &r : rows_) if (r->name == name && !(r->kept && r->horizontal != horizontal)) return *r;
     auto row = std::make_unique<Row>();
     row->name = name;
     row->horizontal = horizontal;
-    row->title = &row_title(*rows_box_, name.empty() ? provider_ : name);
+    row->title = &row_title(*rows_box_, name.empty() ? rows_source() : name);
     const wnk::Size cell = horizontal ? kStillCell : kPosterCell;
     row->rail = &add_card_row(*rows_box_, cell);
     Row *raw = row.get();
     row->rail->on_activate = [this, raw](Ui &ui, size_t i) {
-        if (i < raw->items.size()) s_.router->open_details(ui, provider_, raw->items[i]);
+        if (i < raw->items.size()) s_.router->open_details(ui, rows_source(), raw->items[i]);
     };
     rows_.push_back(std::move(row));
     return *rows_.back();
@@ -607,10 +686,25 @@ void HomeScreen::request_section(Ui &, int index) {
             for (List &l : *acc) {
                 if (l.items.empty()) continue;
                 Row &row = row_for(l.name, l.horizontal);
+                // In the place of last time's row; the title selected there stays selected.
+                std::string selected;
+                Ui *u = this->ui();
+                if (row.kept) {
+                    if (u != nullptr && u->has_focus_within(row.rail) && row.rail->focused_index() < row.items.size())
+                        selected = row.items[row.rail->focused_index()].url;
+                    row.items.clear();
+                    row.kept = false;
+                }
+                if (row.items.empty()) row.order = index * 1000 + static_cast<int>(&l - acc->data());
                 for (auto &it : l.items) row.items.push_back(std::move(it));
                 rebuild_row(row);
+                if (!selected.empty()) {
+                    const auto at = std::find_if(row.items.begin(), row.items.end(), [&](const auto &i) { return i.url == selected; });
+                    if (at != row.items.end()) row.rail->focus_index(*u, static_cast<size_t>(at - row.items.begin()));
+                }
             }
-            if (items > 0 && rows_skeleton_->loading()) {
+            if (items > 0 && !fresh_) {
+                fresh_ = true;
                 // There are rows: what is left to wait for is the featured title.
                 rows_skeleton_->set_loading(false);
                 rows_skeleton_->set_visible(false);
@@ -624,9 +718,15 @@ void HomeScreen::request_section(Ui &, int index) {
             }
             if (!ok && items == 0 && !*empty && error != runtime::kCancelledByApp) failed_ = true;
             if (items > 0 && resume_hero_) hero_info_->set_visible(true);
+            if (items > 0 && kept_hero_) {
+                kept_hero_ = false;  // it stays, as if picked now
+                hero_info_->set_visible(true);
+                phase_ = Phase::Ready;
+            }
             if (items > 0 && resume_hero_ && keep_resume_) phase_ = Phase::Ready;
             else if (items > 0 && !hero_set_) pick_hero();
-            if (requests_.empty() && pending_.empty() && rows_.empty()) {
+            if (requests_.empty() && pending_.empty() && fresh_) finish_page();
+            if (requests_.empty() && pending_.empty() && !fresh_) {
                 Ui *u = this->ui();
                 const bool held = u != nullptr && u->has_focus_within(state_);
                 show_message(provider_ + (failed_ ? " could not be loaded. The site may be down or blocking the TV."
@@ -673,6 +773,8 @@ void HomeScreen::pick_hero() {
                             }
                             hero_item_ = item;
                             show_hero(*details);
+                            page_hero_ = library::HomePage::Hero{item, *details};
+                            keep_page();
                         }));
 }
 
@@ -689,7 +791,7 @@ void HomeScreen::show_item_as_hero(const runtime::SearchResult &item) {
 
 void HomeScreen::show_hero(const runtime::Details &d) {
     phase_ = Phase::Ready;
-    if (resume_hero_) hero_in_ = 0;  // another title in its place: fades in
+    if (resume_hero_ || !hero_->visible()) hero_in_ = 0;  // another title in its place: fades in
     resume_hero_ = false;
     state_->set_visible(false);
     hero_play_->set_text("Details");

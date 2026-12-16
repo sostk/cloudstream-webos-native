@@ -9,6 +9,8 @@
 //     with its full details loaded (CloudStream's preview: backdrop, plot);
 //   - the hero's place is always there: while the source loads, the title watched last (Resume), or
 //     pulsing shapes when there is none; then the source's featured title, or a message (no plugins, no source, a source that failed) with what to do;
+//   - the rows and featured title the source had last time are shown meanwhile (library/home_pages), and
+//     each is replaced where it stands when the source answers;
 //   - above the provider's rows, Continue watching (HomeViewModel.getResumeWatching): the shows with
 //     an episode to resume, most recent first; choosing one opens it and resumes.
 #pragma once
@@ -21,6 +23,7 @@
 #include "wnk/ui/navigation.hpp"
 
 #include <deque>
+#include <optional>
 #include <random>
 #include <string>
 #include <utility>
@@ -46,6 +49,8 @@ class HomeScreen : public MenuScreen {
     struct Row {
         std::string name;
         bool horizontal = false;
+        bool kept = false;  // from last time: the source has not sent it yet
+        int order = 0;      // the source's own order, for keeping the page
         std::vector<runtime::SearchResult> items;
         wnk::ui::Label *title = nullptr;
         wnk::ui::CollectionView *rail = nullptr;
@@ -61,6 +66,14 @@ class HomeScreen : public MenuScreen {
     void load(wnk::ui::Ui &ui, const std::string &provider);
     void request_section(wnk::ui::Ui &ui, int index);
     Row &row_for(const std::string &name, bool horizontal);
+    void drop_row(size_t i);
+    // The page the source had last time, under the hero; false when there is none (any more).
+    bool show_kept_page();
+    void show_kept_hero();
+    void finish_page();  // the source has answered everything: kept rows it did not send go
+    void keep_page();
+    // The source whose rows are shown: chosen but not loaded yet, or provider_.
+    const std::string &rows_source() const { return provider_.empty() ? loading_for_ : provider_; }
     void rebuild_row(Row &row);
     void pick_hero();
     void show_hero(const runtime::Details &d);
@@ -94,6 +107,11 @@ class HomeScreen : public MenuScreen {
     std::vector<runtime::RuntimeClient::RequestId> requests_;
     std::vector<std::string> hero_seen_;
     bool hero_set_ = false;
+    bool fresh_ = false;        // the source has sent rows (rows_ may hold kept ones before that)
+    bool page_done_ = false;    // and has answered every request
+    bool kept_hero_ = false;    // the featured title is last time's
+    std::string loading_for_;   // the source show_loading() was about
+    std::optional<library::HomePage::Hero> kept_, page_hero_;  // last time's, and this time's
     Phase phase_ = Phase::Message;
     float waited_ = 0;        // seconds in this stage of loading
     bool resume_hero_ = false, keep_resume_ = true;
@@ -133,7 +151,7 @@ class HomeScreen : public MenuScreen {
     std::vector<library::Resume> resume_;
     core::Signal::Subscription library_sub_;
     core::Signal::Subscription profile_sub_;  // another profile: its home source
-    core::Signal::Subscription plugins_sub_;
+    core::Signal::Subscription plugins_sub_, pages_sub_;
     double last_clock_ms_ = -1e9;
     wnk::async::Lifetime life_;  // destroyed first: late runtime answers find the screen gone
 };
