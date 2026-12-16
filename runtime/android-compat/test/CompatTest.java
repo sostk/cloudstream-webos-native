@@ -418,6 +418,7 @@ public final class CompatTest {
         uri();
         json();
         prefs();
+        siteChecks();
         missingPlatform();
         tlsSessions();  // last: it changes the JVM's provider list
         System.out.println("compat tests: " + passed + " passed, " + failed + " failed");
@@ -870,6 +871,33 @@ public final class CompatTest {
             threw = true;
         }
         eq("json rejects deep nesting", true, threw);
+    }
+
+    static void siteChecks() {
+        try (org.csweb.compat.SiteChecks.Operation o = org.csweb.compat.SiteChecks.begin("A")) {
+            org.csweb.compat.SiteChecks.requested("https://a.example/cdn-cgi/challenge-platform/scripts/jsd/main.js");
+            org.csweb.compat.SiteChecks.requested("https://a.example/page?next=https://challenges.cloudflare.com/x");
+            org.csweb.compat.SiteChecks.requested("not a url");
+            org.csweb.compat.SiteChecks.answered(null);
+            eq("ordinary pages are no check", false, o.checked());
+            try (org.csweb.compat.SiteChecks.Operation same = org.csweb.compat.SiteChecks.begin("A")) {
+                org.csweb.compat.SiteChecks.requested("https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit");
+                eq("a check counts for one provider's operations", true, o.checked() && same.checked());
+            }
+        }
+        try (org.csweb.compat.SiteChecks.Operation o = org.csweb.compat.SiteChecks.begin("A")) {
+            eq("the next operation starts anew", false, o.checked());
+            try (org.csweb.compat.SiteChecks.Operation other = org.csweb.compat.SiteChecks.begin("B")) {
+                org.csweb.compat.SiteChecks.answered("challenge");
+                eq("no guess between providers", false, o.checked() || other.checked());
+            }
+            org.csweb.compat.SiteChecks.requested("https://a.example/cdn-cgi/challenge-platform/h/g/orchestrate/chl_page/v1?ray=1");
+            eq("the check's page", true, o.checked());
+        }
+        try (org.csweb.compat.SiteChecks.Operation o = org.csweb.compat.SiteChecks.begin("A")) {
+            org.csweb.compat.SiteChecks.answered("challenge");
+            eq("an answer that is a check", true, o.checked());
+        }
     }
 
     static void prefs() throws Exception {

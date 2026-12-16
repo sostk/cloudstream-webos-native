@@ -314,6 +314,7 @@ public class WebView extends ViewGroup {
     }
 
     private void request(String[] f) {
+        org.csweb.compat.SiteChecks.requested(text(f[4]));
         Map<String, String> headers = new LinkedHashMap<>();
         String[] h = text(f[6]).split("\n", -1);
         for (int i = 0; i + 1 < h.length; i += 2) headers.put(h[i], h[i + 1]);
