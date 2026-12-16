@@ -712,6 +712,17 @@ public final class Main {
     }
 
     static boolean operation(MainAPI api, String op, Map<String, String> p) {
+        try (org.csweb.compat.SiteChecks.Operation o = org.csweb.compat.SiteChecks.begin(String.valueOf(api.getName()))) {
+            boolean ok = run(api, op, p);
+            // The last error is the one the app shows.
+            if (!ok && o.checked()) {
+                emit(event("error", "stage", "operation:" + op, "type", "cloudflare_check", "message", org.csweb.compat.SiteChecks.MESSAGE));
+            }
+            return ok;
+        }
+    }
+
+    private static boolean run(MainAPI api, String op, Map<String, String> p) {
         int limit = Integer.parseInt(p.getOrDefault("limit", "20"));
         try {
             switch (op) {

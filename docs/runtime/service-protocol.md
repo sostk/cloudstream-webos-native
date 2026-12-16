@@ -51,6 +51,10 @@ End of input acts as `shutdown`, and dialogs still waiting for an answer end wit
   across providers run in parallel.
 - Cancellation cancels the request's coroutine (CloudStream's HTTP calls are suspending) and interrupts its
   thread.
+- An operation that fails after a site answered with Cloudflare's check for a person (a `cf-mitigated: challenge`
+  answer, or a WebView page asking for the check) ends with an `error` event of type `cloudflare_check`, whose
+  `message` the app shows as it is. When operations of several providers overlap it is not known whose site it
+  was, and nothing is said (`org.csweb.compat.SiteChecks`). The runtime does not try to pass such checks.
 - An uncaught exception in a plugin's own thread is reported as an `error` event (`stage` =
   `thread:<name>`) and the service keeps running. On Android it would end the app.
 
