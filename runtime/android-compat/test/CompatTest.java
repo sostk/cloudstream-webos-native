@@ -40,6 +40,23 @@ public final class CompatTest {
         org.csweb.compat.WebDns.set(null);
     }
 
+    private static void colors() {
+        eq("#RRGGBB is opaque", 0xFF123456, android.graphics.Color.parseColor("#123456"));
+        eq("#AARRGGBB", 0x80123456, android.graphics.Color.parseColor("#80123456"));
+        eq("a named colour", 0xFF888888, android.graphics.Color.parseColor("Grey"));
+        eq("from parts", 0x40010203, android.graphics.Color.argb(0x40, 1, 2, 3));
+        eq("from fractions", 0xFFFF8000, android.graphics.Color.rgb(1f, 0.5f, 0f));
+        eq("alpha", 0x80, android.graphics.Color.alpha(0x80123456));
+        String failed = "";
+        for (String bad : new String[] {"#123", "nocolour", "#zzzzzz"}) {
+            try {
+                android.graphics.Color.parseColor(bad);
+                failed += bad;
+            } catch (IllegalArgumentException e) { /* as on Android */ }
+        }
+        eq("bad colours are refused", "", failed);
+    }
+
     static void deviceMemory() throws Exception {
         Object am = new HeadlessContext(Files.createTempDirectory("am").toFile(), "t").getSystemService("activity");
         Object ui = new HeadlessContext(Files.createTempDirectory("ui").toFile(), "t").getSystemService("uimode");
@@ -397,6 +414,7 @@ public final class CompatTest {
         base64();
         deviceMemory();
         webDns();
+        colors();
         uri();
         json();
         prefs();
