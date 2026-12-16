@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>CSWeb TV Home mockup</title>
+<meta name="claude:search" content="Clickable mockup of a TV streaming app's Home screen: a full-bleed film hero, a slim side menu in two styles, and a Continue watching row. Buttons switch between a film with wide artwork, a poster-only title, a live match, the loading state and the current design.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400..900&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#15161A;--ink:#fff;--soft:#DDE0E6;--glass:#ffffff2b;--accent:#FFC83D;--on:#1B1C22;--ease:.32s cubic-bezier(.2,.9,.25,1)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:#0b0b0d;color:#fff;font:500 16px/1.45 Gabarito,system-ui,sans-serif}
+#bar{display:flex;flex-wrap:wrap;gap:8px 28px;padding:12px 16px}.set{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#bar button{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#2a2c32;color:#fff;font:inherit;cursor:pointer}#bar button[aria-pressed=true]{background:#fff;color:#1b1c22}
+#bar button:focus-visible{outline:3px solid var(--accent)}#note{max-width:75ch;margin:14px 16px 28px;color:#dde0e6}
+#stage{position:relative;overflow:hidden;width:100%;aspect-ratio:16/9;background:var(--bg)}
+#tv{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:var(--bg);font-size:34px;line-height:1.3}
+#tv *{position:absolute;margin:0}#tv .flow,#tv .flow *{position:static}svg{display:block}
+/* hero artwork */
+#hero{inset:0 0 auto 0;height:800px;overflow:hidden}
+#hero img{display:block}.wide img{left:0;top:-110px;width:1920px}
+.poster .wash{left:-80px;top:-560px;width:2080px;filter:blur(70px) saturate(1.3) brightness(.95)}
+#sharp{right:150px;top:132px;width:366px;height:549px;object-fit:cover;border-radius:24px;box-shadow:0 40px 90px #000a,0 0 0 1px #ffffff24}
+.live img{right:0;top:0;width:1060px;-webkit-mask-image:linear-gradient(#000 72%,#0000);mask-image:linear-gradient(#000 72%,#0000)}.live .tone{inset:0;background:#123631}.live .side{left:858px;top:0;width:330px;height:800px;background:linear-gradient(90deg,#123631,#12363100)}
+.left{inset:0;background:linear-gradient(90deg,#0d0e12d9 0,#0d0e12a6 24%,#0d0e1240 44%,#0d0e1200 60%)}
+.live .left{background:linear-gradient(90deg,#0d0e1299,#0d0e1200 60%)}
+.top{inset:0 0 auto 0;height:220px;background:linear-gradient(#0d0e1299,#0d0e1200)}.live .top{background:linear-gradient(#0d2320,#0d2320e0 45%,#0d232000)}
+.foot{inset:auto 0 0 0;height:330px;background:linear-gradient(#15161a00,#15161a40 28%,#15161ab8 62%,#15161a 94%)}
+.empty{inset:0;background:linear-gradient(120deg,#24262c,#1b1c21 60%,#15161a)}
+/* hero text */
+#copy{left:var(--x);bottom:422px;width:900px}#copy h1{font-size:118px;line-height:1;font-weight:800;letter-spacing:-.02em;text-wrap:balance;text-shadow:0 4px 40px #0006}
+#copy .meta{margin-top:24px;font-size:36px;color:#fff;text-shadow:0 2px 16px #0008}#copy .prog{display:flex;align-items:center;gap:22px;margin-top:22px;font-size:31px;color:var(--soft)}
+.track{display:block;width:420px;height:8px;border-radius:4px;background:#ffffff47;overflow:hidden}.track span{display:block;height:8px;border-radius:4px;background:var(--accent)}
+#copy .btns{display:flex;gap:20px;margin-top:34px}.btn{display:flex;align-items:center;gap:16px;height:88px;padding:0 40px;border-radius:44px;background:var(--glass);font-size:36px;font-weight:700;transition:transform var(--ease),background .2s}
+.btn svg{width:36px;height:36px}.btn.on{background:#fff;color:var(--on);transform:scale(1.05);box-shadow:0 14px 44px #0007}
+#corner{right:64px;top:46px;display:flex;gap:30px;align-items:center;font-size:33px;font-weight:600;text-shadow:0 2px 14px #0009}#corner span{display:flex;align-items:center;gap:14px}#corner svg{width:34px;height:34px}
+/* rows */
+#rows{left:var(--x);top:696px;width:1900px}#rows h2{left:0;top:0;font-size:40px;font-weight:700;white-space:nowrap}.clear{left:384px;top:4px;font-size:30px;color:var(--soft);display:flex;gap:12px;align-items:center;white-space:nowrap}.clear svg{width:26px;height:26px}
+.card{top:68px;width:384px}.card .pic{left:0;top:0;width:384px;height:206px;border-radius:20px;overflow:hidden;background:#31343c}.card img{width:100%;height:100%;object-fit:cover}.card .track{left:16px;bottom:14px;width:352px;background:#0009}
+.card b{left:4px;top:220px;font-size:32px;font-weight:700;white-space:nowrap}.card i{left:4px;top:260px;font-style:normal;font-size:30px;color:var(--soft);white-space:nowrap}
+.sh{border-radius:18px;background:#34373f;animation:p 2s ease-in-out infinite}@keyframes p{50%{opacity:.55}}
+/* side menu */
+#menu{left:0;top:0;bottom:0;z-index:5;width:128px}#menu .shade{inset:0 auto 0 0;width:430px;background:linear-gradient(90deg,#0d0e12e6 0,#0d0e12b3 60%,#0d0e1200);opacity:0;transition:opacity .3s}
+#menu .logo{left:30px;top:44px;width:76px}.it{left:20px;height:88px;width:96px;border-radius:30px;display:flex;align-items:center;color:#fff;transition:width var(--ease),background .2s}
+.it svg{left:26px;top:22px;width:44px;height:44px}.it em{left:96px;font-style:normal;font-weight:700;font-size:36px;opacity:0;transition:opacity .2s;white-space:nowrap}.it.cur{background:#ffffff2b}
+.ava{left:34px;bottom:44px;width:68px;height:68px;border-radius:50%;background:var(--accent);color:var(--on);display:grid;place-items:center;font-size:34px;font-weight:800}.who{left:122px;bottom:56px;font-size:34px;font-weight:700;opacity:0;white-space:nowrap}
+.open .shade{opacity:1!important}.open .it{width:340px}.open .it em,.open .who{opacity:1}.open .it.foc{background:#fff;color:var(--on)}
+#menu.lab{width:172px}.lab .logo{left:40px;width:92px}.lab .it{left:14px;width:144px;height:118px;border-radius:32px}.lab .it svg{left:51px;top:18px;width:42px;height:42px}.lab .it em{left:0;width:144px;top:66px;text-align:center;font-size:27px;font-weight:600;opacity:1}.lab .ava{left:52px}
+.lab.open .it{width:144px}.lab.open .who{opacity:0}
+#now{inset:0;width:1920px;height:1080px;display:none}.isnow #now{display:block}.isnow>*:not(#now){display:none}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="bar"><div class="set" id="views"></div><div class="set" id="menus"></div></div>
+<div id="stage"><div id="tv"></div></div>
+<p id="note"></p>
+<script>{
+const IC={"home": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M4 11l8-7 8 7v9h-5v-6H9v6H4z\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/></svg>", "search": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"7\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M20 20l-3.5-3.5\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/></svg>", "bookmark": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M6 3h12v18l-6-4-6 4z\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/></svg>", "extensions": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M9 3h6v4a2 2 0 1 0 4 0h2v6h-4a2 2 0 1 0 0 4h4v4H3V3h6v4a2 2 0 1 0 0 0z\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/></svg>", "settings": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M10.03 4.66L10.44 2.12A10.0 10.0 0 0 1 13.56 2.12L13.97 4.66A7.6 7.6 0 0 1 15.80 5.42L15.80 5.42L17.88 3.91A10.0 10.0 0 0 1 20.09 6.12L18.58 8.20A7.6 7.6 0 0 1 19.34 10.03L19.34 10.03L21.88 10.44A10.0 10.0 0 0 1 21.88 13.56L19.34 13.97A7.6 7.6 0 0 1 18.58 15.80L18.58 15.80L20.09 17.88A10.0 10.0 0 0 1 17.88 20.09L15.80 18.58A7.6 7.6 0 0 1 13.97 19.34L13.97 19.34L13.56 21.88A10.0 10.0 0 0 1 10.44 21.88L10.03 19.34A7.6 7.6 0 0 1 8.20 18.58L8.20 18.58L6.12 20.09A10.0 10.0 0 0 1 3.91 17.88L5.42 15.80A7.6 7.6 0 0 1 4.66 13.97L4.66 13.97L2.12 13.56A10.0 10.0 0 0 1 2.12 10.44L4.66 10.03A7.6 7.6 0 0 1 5.42 8.20L5.42 8.20L3.91 6.12A10.0 10.0 0 0 1 6.12 3.91L8.20 5.42A7.6 7.6 0 0 1 10.03 4.66Z\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"3\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/></svg>", "play": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M7 4l13 8-13 8z\" fill=\"currentColor\"/></svg>", "refresh": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M20 12a8 8 0 1 1-2.4-5.7L20 8.6M20 4v4.6h-4.6\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/></svg>", "trash": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/></svg>", "info": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M12 11v6M12 7.5v.5\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/></svg>"},x=n=>IC[n];
+const V={
+ film:{t:'Film or series',h:'Saltwater',m:'S1 E3 Low Water  ·  Series  ·  2025',p:58,l:'26 min left',b:['Resume','Another pick'],n:'A title with wide artwork. The picture fills the whole top, runs behind the menu and melts into the page, so there is no hard line. Buttons are clear glass; only the selected one is white.'},
+ poster:{t:'Poster only',h:'Saltwater',m:'S1 E3 Low Water  ·  Series  ·  2025',p:58,l:'26 min left',b:['Resume','Another pick'],n:'Many sources send only a poster, as with the title on your TV now. Its own picture, softened and darkened, fills the top, and the sharp poster stands large at the right instead of floating in the middle.'},
+ live:{t:'Live match',h:'North United vs South City',m:'Live  ·  Cup semi-final',b:['Details','Another pick'],n:'Live events keep their whole picture at the right, clear of the title and the clock.'},
+ load:{t:'Loading',n:'Only when there is nothing to resume and no remembered page. Quiet shapes stand where the title and rows will be.'},
+ now:{t:'Current design',n:'Home as it is in 0.10.4, for comparison.'}};
+const M={icons:'Icons only',open:'Icons only, menu selected',lab:'Icons with names'};
+let v='film',m='icons';const tv=document.getElementById('tv'),el=i=>document.getElementById(i);
+const hero={film:'<div class="wide"><img src="wide.jpg" alt=""></div><div class="left"></div>',poster:'<img class="wash" src="poster.jpg" alt=""><div class="left"></div>',live:'<div class="tone"></div><img src="live.jpg" alt=""><div class="side"></div><div class="left"></div>',load:'<div class="empty"></div>'};
+const cards=[['wide.jpg','Saltwater','S1 E3 Low Water',58],['city.jpg','City of Glass','13 min left',72],['train.jpg','Night Train','S1 E2 The Glass Door',30],['dino.jpg','The Last Dinosaur','45 min left',14],['live.jpg','North United vs South City','Live',0]];
+function menu(){const lab=m=='lab',open=m=='open',st=lab?132:100,top=lab?146:170;
+ return `<div id="menu" class="${lab?'lab':''} ${open?'open':''}"><div class="shade"></div><img class="logo" src="logo.png" alt="">`+[['home','Home'],['search','Search'],['bookmark','Library'],['extensions','Extensions'],['settings','Settings']].map(([i,n],k)=>`<div class="it ${k?'':'cur foc'}" style="top:${top+k*st}px">${x(i)}<em>${n}</em></div>`).join('')+'<div class="ava">M</div><div class="who">Maya</div></div>'}
+function draw(){const d=V[v];tv.className=v=='now'?'isnow':'';tv.style.setProperty('--x',(m=='lab'?212:m=='open'?420:160)+'px');
+ const sh=(a,b,w,h,r=18)=>`<div class="sh" style="left:${a}px;top:${b}px;width:${w}px;height:${h}px;border-radius:${r}px"></div>`;
+ tv.innerHTML=`<div id="hero" class="${v=='film'?'':v}">${hero[v]||''}<div class="top"></div><div class="foot"></div></div>${v=='poster'?'<img id="sharp" src="poster.jpg" alt="">':''}`+
+ (v=='load'?`<div style="left:var(--x);top:300px">${sh(0,0,700,108,28)+sh(0,136,430,38)+sh(0,232,240,88,44)+sh(260,232,310,88,44)}</div><div id="rows"><h2>Loading PreviewTV…</h2>${[0,1,2,3,4,5].map(i=>sh(i*278,68,254,381,22)).join('')}</div>`:
+ v=='now'?'':`<div id="copy"><div class="flow"><h1>${d.h}</h1><p class="meta">${d.m}</p>${d.p?`<div class="prog"><span class="track"><span style="width:${d.p}%"></span></span>${d.l}</div>`:''}<div class="btns"><div class="btn ${m=='open'?'':'on'}">${x(d.b[0]=='Details'?'info':'play')}${d.b[0]}</div><div class="btn">${x('refresh')}${d.b[1]}</div></div></div></div>
+ <div id="rows"><h2>Continue watching</h2><div class="clear flow">${x('trash')}Clear history</div>${cards.map((c,i)=>`<div class="card" style="left:${i*412}px"><div class="pic"><img src="${c[0]}" alt="">${c[3]?`<span class="track"><span style="width:${c[3]}%"></span></span>`:''}</div><b>${c[1]}</b><i>${c[2]}</i></div>`).join('')}</div>`)+
+ `<div id="corner" class="flow"><span>12:45</span><span>${x('extensions')}PreviewTV</span></div>${menu()}<img id="now" src="now.jpg" alt="The current Home screen">`;
+ el('corner').style.position='absolute';tv.querySelector('.clear')&&(tv.querySelector('.clear').style.position='absolute');
+ el('note').textContent=d.n+(v=='now'?'':m=='open'?' The menu opens with its names while you are in it, and the page moves aside; it closes when you leave.':'')+' Titles and pictures are made-up samples.';
+ for(const [id,o,c] of [['views',V,v],['menus',M,m]])el(id).innerHTML=Object.entries(o).map(([k,t])=>`<button id="${id}-${k}" data-k="${k}" aria-pressed="${k==c}">${t.t||t}</button>`).join('')}
+el('views').onclick=e=>{const k=e.target.dataset.k;if(k){v=k;draw();el('views-'+k).focus()}};el('menus').onclick=e=>{const k=e.target.dataset.k;if(k){m=k;if(v=='now')v='film';draw();el('menus-'+k).focus()}};
+const q=location.hash.slice(1).split('-');if(V[q[0]])v=q[0];if(M[q[1]])m=q[1];
+const fit=new ResizeObserver(()=>{tv.style.transform=`scale(${el('stage').clientWidth/1920})`});fit.observe(el('stage'));draw()
+}</script></body></html>
