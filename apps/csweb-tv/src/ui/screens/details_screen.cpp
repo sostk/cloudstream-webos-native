@@ -652,7 +652,10 @@ void DetailsScreen::links_text() {
                                      : std::to_string(good) + " available, " + std::to_string(links_.size() - good) + " cannot play here";
     }
     // "failed" is all the runtime says when loadLinks returns false: it found none.
-    else if (!links_error_.empty() && links_error_ != "failed") text = "Could not load them: " + links_error_;
+    else if (!links_error_.empty() && links_error_ != "failed") {
+        // The runtime's own sentences stand as they are.
+        text = links_error_.rfind("This ", 0) == 0 ? links_error_ + "." : "Could not load them: " + links_error_;
+    }
     else text = "None yet. Events often get theirs shortly before they start.";
     links_status_->set_text(text);
     links_again_->set_visible(links_request_ == 0);
