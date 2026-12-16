@@ -75,6 +75,7 @@ add_library(csweb_core STATIC
         src/runtime/runtime_types.cpp
         src/search/cast_photos.cpp
         src/search/title_details.cpp
+        src/search/title_lookup.cpp
         src/search/suggestions.cpp
         src/search/tmdb.cpp
         src/net/proxy_pool.cpp

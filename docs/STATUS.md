@@ -111,7 +111,10 @@ a timeline.
   declared only with an RPU, 10 bit and a base layer that does not say it is something other than HDR10; else the base
   layer plays. A record and RPU that disagree on 5 or 8: the RPU's. HDR10+ also leaves suffix SEIs, and the log names
   what the first unit holds. "Prefer Dolby Vision" off plays 8.1 and 7 as HDR10. Tested with files made for each case, and the
-  copied start is now taken as SDR with every packet delivered; in 0.10.16, not yet seen on the TV.
+  copied start is now taken as SDR with every packet delivered; in 0.10.16, confirmed by the owner on the LG C1.
+- Backdrops from TMDB for every film and series it can tell for sure (same rule as the details), before the plugin's own, on the
+  title page and Home's featured title. The plugin's shows when TMDB has none, is off in Settings, or takes over 1.5 s. The pictures share the
+  kit's fixed limits (48 MB decoded, 64 MB textures); one page measured 199 MB against 195 MB without. Checked on the PC; in 0.10.17.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu

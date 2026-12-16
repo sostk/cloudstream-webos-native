@@ -37,6 +37,7 @@ bool present(const std::string &s) { return !s.empty() && s != "null"; }
 namespace {
 constexpr float kActionH = theme::kPillH;  // Play, Resume and the library button (issue #26: 72 read small on a TV)
 constexpr float kHeroH = 640;  // a series' seasons and episodes fit under it without scrolling
+constexpr float kArtWait = 1.5f;  // seconds for TMDB to answer before the plugin's own artwork shows
 constexpr float kTextW = 860, kHeadW = 1000;
 constexpr float kTitleSize = 84, kLongTitleSize = 64;
 constexpr float kBackTop = 36, kBackH = 64;
@@ -199,12 +200,12 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
 DetailsScreen::~DetailsScreen() {
     if (request_ != 0) s_.runtime->cancel(request_);
     cast_cancel_.cancel();
-    details_cancel_.cancel();
     stop_links();
 }
 
 void DetailsScreen::update(Ui &ui, float dt) {
     Screen::update(ui, dt);
+    if (art_wait_ > 0 && (art_wait_ -= dt) <= 0) show_art();
     if (focus_play_) {
         PillButton *b = resume_->visible() ? resume_ : play_;
         if (!b->visible() || (!b->frame().empty() && ui.focus(b))) focus_play_ = false;
@@ -361,7 +362,6 @@ void DetailsScreen::show_facts(Ui &ui) {
     meta_->set_text(meta);
     plot_text_ = present(d.plot) ? d.plot : std::string();
     show_text();
-    art_->set_art(d.background_url, !d.poster_url.empty() ? d.poster_url : item_.poster_url);
 }
 
 void DetailsScreen::show(Ui &ui) {
@@ -512,33 +512,30 @@ void DetailsScreen::show_cast() {
 }
 
 void DetailsScreen::find_details() {
-    details_cancel_.cancel();
-    details_cancel_ = wnk::async::CancellationSource();
-    if (s_.http == nullptr || !s_.settings->get_bool(settings::kTitleDetails, true) || !search::wants_title_details(details_)) return;
+    lookup_.cancel();
+    art_wait_ = 0;
     const bool series = !groups_.empty() || details_.type == "TvSeries";
-    const search::TitleKey key = search::title_key(details_.name, details_.year > 0 ? details_.year : item_.year);
-    wnk::net::HttpRequest req;
-    req.url = search::title_search_url(key.name, series);
-    req.timeout_ms = 5000;
-    req.max_response_bytes = 1u << 20;
-    const bool asked = s_.http->send(req, details_cancel_.token(), life_.weak(), [this, series, key](wnk::net::HttpResponse res) {
-        const int id = res.ok() ? search::same_title(res.body, key) : 0;
-        if (id == 0) return WNK_LOGI(kCat, "details: not found on TMDB");
-        wnk::net::HttpRequest more;
-        more.url = search::title_details_url(id, series);
-        more.timeout_ms = 5000;
-        more.max_response_bytes = 4u << 20;
-        const bool sent = s_.http->send(more, details_cancel_.token(), life_.weak(), [this, series](wnk::net::HttpResponse r) {
-            const bool no_cast = details_.actors.empty();
-            Ui *u = this->ui();
-            if (!r.ok() || u == nullptr || !search::fill_details(r.body, series, details_)) return;
-            WNK_LOGI(kCat, "details: gaps filled from TMDB");
+    const bool asked = s_.http != nullptr && s_.settings->get_bool(settings::kTitleDetails, true) && present(details_.name) &&
+                       search::on_tmdb(details_.type) &&
+                       lookup_.find(*s_.http, search::title_key(details_.name, details_.year > 0 ? details_.year : item_.year), series,
+                                    [this, series](const std::string &body) {
+        const bool no_cast = details_.actors.empty(), any = search::fill_details(body, series, details_);
+        WNK_LOGI(kCat, "details: %s", any ? "filled in from TMDB" : "nothing from TMDB");
+        if (Ui *u = this->ui(); any && u != nullptr) {
             show_facts(*u);
             if (no_cast) show_cast();
-        });
-        if (!sent) WNK_LOGW(kCat, "details: TMDB not asked");
+        }
+        show_art();
     });
-    if (!asked) WNK_LOGW(kCat, "details: TMDB not asked");
+    // The plugin's picture would be there for a moment only.
+    if (asked) art_wait_ = kArtWait;
+    else show_art();
+}
+
+void DetailsScreen::show_art() {
+    art_wait_ = 0;
+    const auto &d = details_;
+    art_->set_art(present(d.background_url) ? d.background_url : std::string(), present(d.poster_url) ? d.poster_url : item_.poster_url);
 }
 
 void DetailsScreen::find_cast_photos() {

@@ -8,23 +8,21 @@
 using namespace csweb;
 using namespace csweb::search;
 
-TEST("a title with gaps is looked up, a full one or an event is not") {
+TEST("films and series are looked up, events and music are not") {
+    for (const char *type : {"Movie", "TvSeries", "Anime"}) CHECK(on_tmdb(type));
+    for (const char *type : {"Live", "NSFW", "Music", ""}) CHECK(!on_tmdb(type));
+}
+
+TEST("TMDB's backdrop goes before the plugin's, which stays when there is none") {
     runtime::Details d;
-    d.name = "A Film";
-    d.type = "Movie";
-    CHECK(wants_title_details(d));
-    d.plot = std::string(80, 'x');
-    d.year = 2020;
-    d.duration = 90;
-    d.score = "7.0";
-    d.tags = {"Drama"};
-    d.background_url = "https://h/b.jpg";
-    d.actors = {{"One Person", "", ""}};
-    CHECK(!wants_title_details(d));
-    d.score = "null";
-    CHECK(wants_title_details(d));
-    d.type = "Live";
-    CHECK(!wants_title_details(d));
+    d.background_url = "https://h/small.jpg";
+    CHECK(!fill_details(R"({"backdrop_path":null})", false, d));
+    CHECK_EQ(d.background_url, std::string("https://h/small.jpg"));
+    CHECK(!is_backdrop(d.background_url));
+    CHECK(fill_details(R"({"backdrop_path":"/b.jpg"})", false, d));
+    CHECK(is_backdrop(d.background_url));
+    CHECK_EQ(backdrop_url(R"({"backdrop_path":"/b.jpg"})"), d.background_url);
+    CHECK_EQ(backdrop_url("<html>"), std::string());
 }
 
 TEST("the year in the name is used, and what follows it is not part of the title") {

@@ -13,6 +13,7 @@ namespace csweb::search {
 namespace {
 using Json = nlohmann::json;
 constexpr const char *kImages = "https://image.tmdb.org/t/p/";
+constexpr const char *kBackdropSize = "w1280";  // the next one up is the original, up to 4K
 constexpr size_t kShortPlot = 60;  // bytes: hardly a sentence
 constexpr size_t kCast = 20;
 constexpr int kVotes = 10;         // fewer say little
@@ -50,12 +51,17 @@ int bracketed_year(const std::string &s, size_t i) {
 }
 }  // namespace
 
-bool wants_title_details(const runtime::Details &d) {
+bool on_tmdb(const std::string &type) {
     static const char *const types[] = {"Movie", "AnimeMovie", "TvSeries", "Anime", "OVA", "Cartoon", "AsianDrama", "Documentary"};
-    if (blank(d.name) || std::find(std::begin(types), std::end(types), d.type) == std::end(types)) return false;
-    return blank(d.plot) || d.plot.size() < kShortPlot || d.year <= 0 || blank(d.score) || d.tags.empty() || d.actors.empty() ||
-           blank(d.background_url) || (d.duration <= 0 && d.episodes.empty());
+    return std::find(std::begin(types), std::end(types), type) != std::end(types);
 }
+
+std::string backdrop_url(const std::string &body) {
+    const Json doc = Json::parse(body, nullptr, false);
+    return doc.is_object() ? image(doc, "backdrop_path", kBackdropSize) : std::string();
+}
+
+bool is_backdrop(const std::string &url) { return url.rfind(kImages + std::string(kBackdropSize) + "/", 0) == 0; }
 
 TitleKey title_key(const std::string &name, int year) {
     TitleKey key{name, year};
@@ -126,7 +132,10 @@ bool fill_details(const std::string &body, bool series, runtime::Details &d) {
         std::snprintf(buf, sizeof buf, "%.1f", v);
         put(d.score, buf);
     }
-    put(d.background_url, image(doc, "backdrop_path", "w1280"));
+    if (const std::string b = image(doc, "backdrop_path", kBackdropSize); !b.empty() && b != d.background_url) {
+        d.background_url = b;
+        any = true;
+    }
     put(d.poster_url, image(doc, "poster_path", "w500"));
     if (d.tags.empty()) {
         for (const auto &g : list(doc, "genres")) {

@@ -41,6 +41,7 @@ constexpr float kStillAspect = theme::kStillH / theme::kStillW;
 constexpr float kBannerH = 676;   // the featured title, edge to edge at the top
 constexpr float kArtH = 800;      // its artwork, fading out under the first row
 constexpr float kHeroFoot = 36;   // under the hero's buttons
+constexpr float kArtWait = 1.5f;       // for TMDB to answer before the source's own artwork shows
 constexpr float kSlowSeconds = 10;     // after this a loading source says so and offers another
 constexpr float kHeroWaitSeconds = 8;  // a featured title's details, once there are rows
 
@@ -429,7 +430,7 @@ void HomeScreen::show_loading() {
         return;
     }
     resume_hero_ = false;
-    art_->set_art({}, {});
+    clear_art();
     hero_->set_visible(false);
     hero_skeleton_->set_shapes(hero_shapes());
     hero_skeleton_->set_loading(true);
@@ -457,7 +458,7 @@ void HomeScreen::show_resume_hero() {
     else hero_progress_->set_visible(false);
     hero_play_->set_text("Resume");
     hero_info_->set_visible(fresh_);  // nothing to pick from yet
-    art_->set_art({}, r.show.poster_url);
+    show_art(r.show.name, r.show.year, r.show.type, r.show.type == "TvSeries" || r.episode.season > 0, {}, r.show.poster_url);
 }
 
 void HomeScreen::state_text(const std::string &text, StateAction action) {
@@ -476,7 +477,7 @@ void HomeScreen::show_message(const std::string &text, StateAction action) {
     const bool was_hero = ui() != nullptr && ui()->has_focus_within(hero_);
     phase_ = Phase::Message;
     resume_hero_ = false;
-    art_->set_art({}, {});
+    clear_art();
     hero_->set_visible(false);
     hero_skeleton_->set_loading(false);
     rows_skeleton_->set_loading(false);
@@ -614,6 +615,7 @@ bool HomeScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
 void HomeScreen::update(Ui &ui, float dt) {
     MenuScreen::update(ui, dt);
     provider_button_->set_focusable(true);
+    if (art_wait_ > 0 && (art_wait_ -= dt) <= 0) art_->set_art(art_own_, art_poster_);
     // Nothing behind it over the artwork; a dark shape once rows pass under it.
     wnk::render::Color back = theme::kGlass;
     back.a *= std::clamp(scroll_->scroll_offset().y / 160, 0.0f, 1.0f);
@@ -857,7 +859,44 @@ void HomeScreen::show_hero(const runtime::Details &d) {
     if (!d.score.empty() && d.score != "null") add("★ " + d.score);
     if (!d.content_rating.empty() && d.content_rating != "null") add(d.content_rating);
     hero_meta_->set_text(meta);
-    art_->set_art(d.background_url, d.poster_url);
+    show_art(d.name, d.year, d.type, d.type == "TvSeries" || !d.episodes.empty(), d.background_url, d.poster_url);
+}
+
+void HomeScreen::clear_art() {
+    lookup_.cancel();
+    art_for_.clear();
+    art_wait_ = 0;
+    art_->set_art({}, {});
+}
+
+void HomeScreen::show_art(const std::string &name, int year, const std::string &type, bool series, std::string background, std::string poster) {
+    const std::string key = name + "\n" + std::to_string(year) + type;
+    art_own_ = std::move(background);
+    art_poster_ = std::move(poster);
+    if (key == art_for_) {  // said again (the library changed): no second question
+        if (art_wait_ <= 0) art_->set_art(!art_found_.empty() ? art_found_ : art_own_, art_poster_);
+        return;
+    }
+    lookup_.cancel();
+    art_for_ = key;
+    art_found_.clear();
+    art_wait_ = 0;
+    const bool asked = !search::is_backdrop(art_own_) && !name.empty() && s_.http != nullptr &&  // last time's page has it already
+                       s_.settings->get_bool(settings::kTitleDetails, true) && search::on_tmdb(type) &&
+                       lookup_.find(*s_.http, search::title_key(name, year), series, [this, key](const std::string &body) {
+        art_wait_ = 0;
+        art_found_ = search::backdrop_url(body);
+        art_->set_art(!art_found_.empty() ? art_found_ : art_own_, art_poster_);
+        if (art_found_.empty() || resume_hero_ || !page_hero_ || page_hero_->details.name + "\n" + std::to_string(page_hero_->details.year) + page_hero_->details.type != key) return;
+        page_hero_->details.background_url = art_found_;  // there at once at the next start
+        keep_page();
+    });
+    if (asked) {
+        art_wait_ = kArtWait;
+        art_->set_art({}, {});  // not the last title's picture behind this one's name
+    } else {
+        art_->set_art(art_own_, art_poster_);
+    }
 }
 
 namespace {

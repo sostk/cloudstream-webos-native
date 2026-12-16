@@ -15,6 +15,7 @@
 //     an episode to resume, most recent first; choosing one opens it and resumes.
 #pragma once
 
+#include "search/title_lookup.hpp"
 #include "ui/widgets/side_menu.hpp"
 #include "app/router.hpp"
 #include "runtime/runtime_types.hpp"
@@ -131,6 +132,13 @@ class HomeScreen : public MenuScreen {
 
     wnk::ui::View *banner_ = nullptr;  // the featured title: artwork with hero_ over it
     HeroArt *art_ = nullptr;
+    // The featured title's artwork: TMDB's backdrop, or after a moment what is given here.
+    void show_art(const std::string &name, int year, const std::string &type, bool series, std::string background, std::string poster);
+    void clear_art();
+    search::TitleLookup lookup_;
+    std::string art_for_, art_found_;      // the title last asked about, and its backdrop
+    std::string art_own_, art_poster_;     // the source's pictures of it
+    float art_wait_ = 0;                   // above 0: waiting for TMDB
 
     bool shown_ = false;
     double requested_ms_ = 0;      // when the current source's rows were asked for
