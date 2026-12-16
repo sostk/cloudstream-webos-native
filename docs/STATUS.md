@@ -41,7 +41,9 @@ The rows and featured title of the four sources used last are kept (library/home
 posters; 12 rows of 20; live titles 3 hours, the rest 7 days) and shown at once at start and when a source is
 chosen. Rows are replaced in place when the source answers, the selected title stays selected, rows it no longer
 sends go, and a source that fails clears them and shows its message. Checked on the host over two starts with
-the plugin runtime paused; ctest 145/145. Not yet on the TV.
+the plugin runtime paused; ctest 145/145. On the LG C1 with 0.10.4: the source's kept row stands about 5 s after
+launch, its fresh one comes at 14.5 s in the same place. Not checked on the TV: opening a kept title early, changing source,
+a failing source, a plugin replaced while Home shows it.
 
 ## Home while loading (2026-12-16)
 Home keeps its layout from the start: the title watched last is the hero (Resume) while the source loads, and
