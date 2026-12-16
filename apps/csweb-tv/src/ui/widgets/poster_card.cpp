@@ -37,6 +37,11 @@ PosterCard &PosterCard::set_seen(float p) {
     return *this;
 }
 
+PosterCard &PosterCard::set_quiet(bool on) {
+    quiet_ = on;
+    return *this;
+}
+
 std::string PosterCard::accessible_text() const {
     if (!accessible_label.empty()) return accessible_label;
     return subtitle_->text().empty() ? title_->text() : title_->text() + ", " + subtitle_->text();
@@ -85,11 +90,11 @@ void PosterCard::draw_over(Ui &ui) {
         unsigned sum = 0;
         for (unsigned char c : title_->text()) sum += c;
         auto &r = ui.renderer();
-        r.fill_rect(p, ui.fade(theme::avatar_colour(static_cast<int>(sum % 6))));
+        r.fill_rect(p, ui.fade(quiet_ ? theme::kSurface : theme::avatar_colour(static_cast<int>(sum % 6))));
         size_t n = 1;
         while (n < title_->text().size() && (static_cast<unsigned char>(title_->text()[n]) & 0xC0) == 0x80) n++;
         const std::string letter = title_->text().substr(0, n);
-        const wnk::render::TextStyle s{ui.theme().bold, p.w * 0.45f, ui.fade(theme::kOnFocus)};
+        const wnk::render::TextStyle s{ui.theme().bold, p.w * (quiet_ ? 0.34f : 0.45f), ui.fade(quiet_ ? theme::kTextSecondary.with_alpha(0.6f) : theme::kOnFocus)};
         r.draw_text(s, {p.x + (p.w - r.measure_text(s, letter)) * 0.5f, p.y + (p.h - r.line_height(s)) * 0.5f + r.ascent(s)}, letter);
     }
     round_corners(ui, p, 22, mix(theme::kBackground, theme::kFocusFill, lit()));

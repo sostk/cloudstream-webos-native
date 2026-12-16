@@ -272,6 +272,9 @@ SettingsScreen::SettingsScreen(app::Services &s) : MenuScreen("Settings"), s_(s)
     layout.add<Toggle>("Show cast in details", st->get_bool(settings::kShowCast, true), [st](Ui &, bool on) {
         st->set(settings::kShowCast, on);
     }).name = "settings.cast";
+    layout.add<Toggle>("Find missing cast photos on TMDB", st->get_bool(settings::kCastPhotos, true), [st](Ui &, bool on) {
+        st->set(settings::kCastPhotos, on);
+    }).name = "settings.cast_photos";
 
     layout.add<ValueRow>("Clear search history", "", [st](Ui &ui) {
         st->set(settings::kSearchHistory, "[]");
@@ -291,6 +294,9 @@ SettingsScreen::SettingsScreen(app::Services &s) : MenuScreen("Settings"), s_(s)
     runtime_ = &about.add<Label>("");
     runtime_->set_muted(true).set_max_lines(3);
     about.add<Label>(std::string("CSWeb TV ") + CSWEB_VERSION + " · runs CloudStream plugins on this TV").set_muted(true);
+    // TMDB's terms ask for this notice.
+    about.add<Label>("Search suggestions and some cast photos come from TMDB. This product uses the TMDB API but is not "
+                     "endorsed or certified by TMDB.").set_muted(true).set_max_lines(2);
     update_ = &about.add<ValueRow>("Check for updates", std::string("Version ") + CSWEB_VERSION,
                                   [this](Ui &ui) { check_for_updates(ui); });
     update_->name = "settings.check_updates";

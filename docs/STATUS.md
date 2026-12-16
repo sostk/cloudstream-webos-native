@@ -66,6 +66,11 @@ start, setup and profile screens. The flows are unchanged.
   "Play E1" and listed that episode; it is now one film, as in CloudStream (`getMovie`). The selected frame of a poster
   with no title ends at the picture. Both checked on the LG C1 with 0.10.7 the same day; that film also played there
   (4 s from its link to the picture) and then offered "Resume".
+- Cast photos (0.10.8, built, not on the TV): many plugins (CNCVerse's Netflix, Prime Video, Hotstar, Disney) send only
+  the actors' names. An addition to CloudStream: the title is looked up on TMDB, with the CloudStream key the search
+  suggestions already used (`search/tmdb.cpp`), and photos are taken only from that title's own cast. Nobody with a
+  photo: a row of names. "Find missing cast photos on TMDB" in Settings turns it off; off, no request is made. Not found
+  there: "Roadies Rebirth". TMDB's notice is in Settings, About.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu

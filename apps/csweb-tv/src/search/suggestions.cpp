@@ -1,34 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "search/suggestions.hpp"
 
+#include "search/tmdb.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 
 namespace csweb::search {
 namespace {
-// SearchSuggestionApi.TMDB_API_KEY: CloudStream's public key for this request.
-constexpr const char *kTmdbUrl = "https://api.themoviedb.org/3/search/multi";
-constexpr const char *kTmdbKey = "e6333b32409e02a4a6eba6fb7ff866bb";
-
-// HttpUrl's QUERY_COMPONENT_ENCODE_SET for addQueryParameter: unreserved bytes stay, a space becomes
-// %20 and everything else (including '+', '&', '=' and non-ASCII bytes) is percent-encoded.
-std::string encode_query_component(const std::string &s) {
-    static const char *hex = "0123456789ABCDEF";
-    std::string out;
-    for (unsigned char c : s) {
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.' ||
-            c == '_' || c == '~') {
-            out += static_cast<char>(c);
-        } else {
-            out += '%';
-            out += hex[c >> 4];
-            out += hex[c & 15];
-        }
-    }
-    return out;
-}
-
 std::string string_or_empty(const nlohmann::json &item, const char *key) {
     auto it = item.find(key);
     return it != item.end() && it->is_string() ? it->get<std::string>() : std::string();
@@ -44,8 +24,7 @@ size_t code_points(const std::string &s) {
 std::string suggestions_url(const std::string &query) {
     // getSuggestions: blank or shorter than two characters asks nothing.
     if (query.find_first_not_of(" \t\r\n") == std::string::npos || code_points(query) < kMinSuggestChars) return {};
-    return std::string(kTmdbUrl) + "?api_key=" + kTmdbKey + "&query=" + encode_query_component(query) +
-           "&language=en-US";
+    return tmdb_url("search/multi", {{"query", query}, {"language", "en-US"}});
 }
 
 std::vector<std::string> parse_suggestions(const std::string &body) {

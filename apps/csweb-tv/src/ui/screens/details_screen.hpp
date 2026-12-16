@@ -48,6 +48,10 @@ class DetailsScreen : public wnk::ui::Screen {
     void read_plot(wnk::ui::Ui &ui);
     void refresh_play();           // which episode Play starts
     bool live() const { return details_.type == "Live" || item_.type == "Live"; }
+    void show_cast();
+    void find_cast_photos();       // for those the plugin sends without one
+    void try_cast(std::vector<int> ids, bool series);
+    void cast_done();
     void load_links();             // a live stream's
     void stop_links();
     void show_links();
@@ -103,6 +107,9 @@ class DetailsScreen : public wnk::ui::Screen {
     PillButton *links_again_ = nullptr;
     wnk::ui::Label *cast_title_ = nullptr, *more_title_ = nullptr;
     wnk::ui::CollectionView *cast_ = nullptr;  // ActorAdaptor: photo, name, role
+    wnk::ui::Row *cast_names_ = nullptr;       // in its place when nobody has a photo
+    bool cast_pending_ = false;                // photos are being looked for
+    wnk::async::CancellationSource cast_cancel_;
     wnk::ui::CollectionView *more_ = nullptr;
     wnk::async::Lifetime life_;
 };

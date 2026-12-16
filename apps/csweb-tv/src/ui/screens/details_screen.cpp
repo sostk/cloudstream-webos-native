@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "search/cast_photos.hpp"
 #include "ui/screens/details_screen.hpp"
 
 #include "core/guard.hpp"
@@ -136,7 +137,7 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
 
     content_ = &page.add<Column>(8);
     content_->set_width(Dim::fill());
-    content_->set_padding({theme::kSafeX - kRowLead, 6, 0, 70});
+    content_->set_padding({theme::kSafeX - kRowLead, 6, 0, 0});
 
     links_box_ = &content_->add<Column>(14);
     links_box_->set_padding({kRowLead, 0, 0, 10});
@@ -180,9 +181,21 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
     cast_ = &add_card_row(*content_, kCastCell);
     cast_->set_visible(false);
     cast_->name = "details.cast";
+    // On the page itself: the names line up with their title, so the first one's focus shape starts left of it.
+    auto &names = page.add<ScrollView>(wnk::ui::Axis::Horizontal);
+    names.set_width(Dim::fill());
+    names.set_padding({theme::kSafeX - 44, 0, 0, 0});
+    names.margin = 120;
+    names.set_visible(false);
+    cast_names_ = &names.add<wnk::ui::Row>(0);
+    cast_names_->set_focus_scope();
+    cast_names_->set_padding({16, 14, 16, 8});
 
-    more_title_ = &row_title(*content_, "More like this");
-    more_ = &add_card_row(*content_, kPosterCell);
+    auto &rest = page.add<Column>(8);
+    rest.set_width(Dim::fill());
+    rest.set_padding({theme::kSafeX - kRowLead, 8, 0, 70});
+    more_title_ = &row_title(rest, "More like this");
+    more_ = &add_card_row(rest, kPosterCell);
     more_->set_visible(false);
     more_->name = "details.more";
     more_->on_activate = [this](Ui &ui, size_t i) {
@@ -192,6 +205,7 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
 
 DetailsScreen::~DetailsScreen() {
     if (request_ != 0) s_.runtime->cancel(request_);
+    cast_cancel_.cancel();
     stop_links();
 }
 
@@ -382,14 +396,8 @@ void DetailsScreen::show(Ui &ui) {
     links_box_->set_visible(live() && !episodic && !d.data_url.empty() && !d.coming_soon);
     if (links_box_->visible()) load_links();
 
-    // ResultFragmentTv: the cast only when show_cast_in_details_key is on (the default).
-    const bool show_cast = s_.settings->get_bool(settings::kShowCast, true) && !d.actors.empty();
-    cast_title_->set_visible(show_cast);
-    cast_->set_visible(show_cast);
-    cast_->set_items(show_cast ? d.actors.size() : 0, [this](Ui &, size_t i) {
-        const auto &a = details_.actors[i];
-        return std::make_unique<PosterCard>(a.name, a.image, present(a.role) ? a.role : std::string(), 1.0f);
-    });
+    find_cast_photos();
+    show_cast();
 
     more_title_->set_visible(!d.recommendations.empty());
     more_->set_visible(!d.recommendations.empty());
@@ -456,6 +464,70 @@ void DetailsScreen::refresh_play() {
     }
     const auto &ep = eps[play_index_];
     play_->set_text((ep.season > 0 ? "Play S" + std::to_string(ep.season) + " E" : std::string("Play E")) + std::to_string(ep.episode));
+}
+
+// ---- the cast --------------------------------------------------------------------------------------------
+
+void DetailsScreen::show_cast() {
+    // ResultFragmentTv: the cast only when show_cast_in_details_key is on (the default).
+    const auto &actors = details_.actors;
+    const bool show = s_.settings->get_bool(settings::kShowCast, true) && !actors.empty();
+    // A row of nothing but stand-ins says less than the names alone.
+    const bool photos = cast_pending_ || std::any_of(actors.begin(), actors.end(), [](const runtime::Actor &a) { return present(a.image); });
+    Ui *u = this->ui();
+    const bool focused = u != nullptr && u->has_focus_within(cast_);
+    cast_title_->set_visible(show);
+    cast_->set_visible(show && photos);
+    cast_->set_items(show && photos ? actors.size() : 0, [this](Ui &, size_t i) {
+        const auto &a = details_.actors[i];
+        auto card = std::make_unique<PosterCard>(a.name, present(a.image) ? a.image : std::string(), present(a.role) ? a.role : std::string(), 1.0f);
+        card->set_quiet(true);
+        return card;
+    });
+    cast_names_->clear_children();
+    cast_names_->parent()->set_visible(show && !photos);
+    if (!show || photos) return;
+    for (const auto &a : actors) {
+        cast_names_->add<PillButton>(a.name + (present(a.role) ? " (" + a.role + ")" : std::string()), "", PillButton::Style::Ghost, [](Ui &) {}, 64);
+    }
+    if (focused) u->focus(cast_names_->children().front().get());
+}
+
+void DetailsScreen::find_cast_photos() {
+    cast_cancel_.cancel();
+    cast_cancel_ = wnk::async::CancellationSource();
+    cast_pending_ = false;
+    if (s_.http == nullptr || !s_.settings->get_bool(settings::kShowCast, true) ||
+        !s_.settings->get_bool(settings::kCastPhotos, true) || !search::wants_cast_photos(details_)) return;
+    const bool series = !groups_.empty();
+    wnk::net::HttpRequest req;
+    req.url = search::title_search_url(details_.name, series);
+    req.timeout_ms = 5000;
+    req.max_response_bytes = 1u << 20;
+    cast_pending_ = s_.http->send(req, cast_cancel_.token(), life_.weak(), [this, series](wnk::net::HttpResponse res) {
+        try_cast(res.ok() ? search::title_ids(res.body, details_.name, details_.year) : std::vector<int>{}, series);
+    });
+}
+
+void DetailsScreen::try_cast(std::vector<int> ids, bool series) {
+    if (ids.empty()) return cast_done();
+    wnk::net::HttpRequest req;
+    req.url = search::cast_url(ids.front(), series);
+    req.timeout_ms = 5000;
+    req.max_response_bytes = 4u << 20;  // a long series lists everybody who was ever in it
+    ids.erase(ids.begin());
+    const bool sent = s_.http->send(req, cast_cancel_.token(), life_.weak(), [this, ids, series](wnk::net::HttpResponse res) {
+        if (res.ok() && search::add_cast_photos(res.body, details_.actors) > 0) cast_done();
+        else try_cast(ids, series);
+    });
+    if (!sent) cast_done();
+}
+
+void DetailsScreen::cast_done() {
+    cast_pending_ = false;
+    const auto with = std::count_if(details_.actors.begin(), details_.actors.end(), [](const runtime::Actor &a) { return present(a.image); });
+    WNK_LOGI(kCat, "details: photos for %d of %zu of the cast", static_cast<int>(with), details_.actors.size());
+    show_cast();
 }
 
 // ---- a live stream's links ------------------------------------------------------------------------------

@@ -35,6 +35,7 @@ inline constexpr const char *kAutoplayNext = "autoplay_next_key";
 inline constexpr const char *kSeekOn = "android_tv_interface_on_seek_key";
 inline constexpr const char *kSeekOff = "android_tv_interface_off_seek_key";
 inline constexpr const char *kShowCast = "show_cast_in_details_key";
+inline constexpr const char *kCastPhotos = "csweb_cast_photos";  // look missing ones up on TMDB; on by default
 inline constexpr const char *kSubtitleLang = "subs_auto_select";
 inline constexpr const char *kSubtitleSize = "csweb_subtitle_size";  // percent of the default size
 inline constexpr const char *kSubtitleBox = "csweb_subtitle_box";    // dark box instead of an outline
