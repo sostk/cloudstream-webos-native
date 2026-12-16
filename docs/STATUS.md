@@ -62,9 +62,10 @@ start, setup and profile screens. The flows are unchanged.
 - 0.10.6 installed and checked on the LG C1 (2026-12-16): a live event with a placeholder listed only its real link, one
   with nothing else said "None yet"; a series resumed at the right episode with subtitles and Back returned to Resume;
   series and movie pages opened; about 20 ms per frame. A movie was not played on the TV.
-- Found there, fixed in 0.10.7 (built, not on the TV): a film that its plugin sends as a series of one episode said
+- Found there, fixed in 0.10.7: a film that its plugin sends as a series of one episode said
   "Play E1" and listed that episode; it is now one film, as in CloudStream (`getMovie`). The selected frame of a poster
-  with no title ends at the picture.
+  with no title ends at the picture. Both checked on the LG C1 with 0.10.7 the same day; that film also played there
+  (4 s from its link to the picture) and then offered "Resume".
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
