@@ -85,7 +85,11 @@ check-package passed. Host screenshots: evidence/app-host/20261216-player (the h
 the controls was added). On the LG C1 (2026-12-16,
 0.10.9): an episode resumed and played under the new controls, which read over bright and dark scenes, hid by themselves
 and took the subtitles with them; about 20 ms a frame in the player; both long repository addresses on one line; no
-warnings in the log. Not checked on the TV: jumping on the timeline, a live stream, the up-next card.
+warnings in the log. Later the same day: a jump along the timeline (83 ms), the up-next card and its Back, "LIVE" without
+a timeline.
+- Live streams that stopped after 30 s (#61): a PlayZTV DASH stream did so on the LG C1. Cause and fix in
+  docs/kit-patches/0008-dash-live-by-time.md: the kit followed the segment list by number, and lists named by time start
+  from 1 each time. ctest 146/146 with the new test. In 0.10.10; not yet run on the TV.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu

@@ -1,8 +1,9 @@
 # Kit patches
 
 The project builds on Native App Kit `a487bdc677fa90e1f54a21f7458326f42cc09530` (upstream `main`,
-moved to 2026-12-16) **without local changes**. `external/webos-native-app-kit` is a plain checkout of that commit,
-made or checked by `tools/fetch-kit.sh` (which holds the pinned commit; CI uses it too):
+moved to 2026-12-16) with one patch not upstream yet, [0008 live DASH by segment time](0008-dash-live-by-time.md).
+`external/webos-native-app-kit` is a checkout of that commit with the `*.patch` files here applied, made or checked by
+`tools/fetch-kit.sh` (which holds the pinned commit; CI uses it too):
 
     tools/fetch-kit.sh
 
