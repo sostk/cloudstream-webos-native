@@ -13,6 +13,9 @@ namespace {
 constexpr float kTitleSize = theme::kLabel, kSubtitleSize = theme::kMicro;
 constexpr float kBarGap = 14, kBarHeight = 10;
 constexpr float kTextInset = 4;
+constexpr float kRadius = 22;
+// Focus: the picture grows this much on every side, then a gap and the ring, kPad in all.
+constexpr float kGrow = 6, kGap = 4, kRing = PosterCard::kPad - kGrow - kGap;
 }  // namespace
 
 PosterCard::PosterCard(std::string title, std::string image_url, std::string subtitle, float aspect) : aspect_(aspect) {
@@ -54,7 +57,8 @@ wnk::Size PosterCard::measure_content(Ui &, wnk::Size available) {
 void PosterCard::layout_content(Ui &ui, const wnk::Rect &c) {
     const float w = c.w - kPad * 2;
     float y = c.y + kPad;
-    image_->layout(ui, {c.x + kPad, y, w, w * aspect_});
+    picture_ = {c.x + kPad, y, w, w * aspect_};
+    place_picture(ui);
     y += w * aspect_ + kBarGap;
     if (progress_ >= 0) y += kBarHeight + kBarGap - 4;
     const float x = c.x + kPad + kTextInset, tw = w - kTextInset * 2;
@@ -63,24 +67,19 @@ void PosterCard::layout_content(Ui &ui, const wnk::Rect &c) {
     subtitle_->layout(ui, {x, y + th, tw, subtitle_->measure(ui, {tw, 1000}).h});
 }
 
+void PosterCard::place_picture(Ui &ui) {
+    const float g = lit() * kGrow;
+    image_->layout(ui, {picture_.x - g, picture_.y - g, picture_.w + g * 2, picture_.h + g * 2});
+    title_->set_translation({0, g});  // out of the ring's way
+    subtitle_->set_translation({0, g});
+}
+
 void PosterCard::update(Ui &ui, float dt) {
     View::update(ui, dt);
     grow_.target = ui.is_focused(this) ? kPad : 0;
     if (grow_.settled()) return;
     grow_.step(dt);
-    title_->set_color(mix(theme::kText, theme::kOnFocus, lit()));
-    subtitle_->set_color(mix(theme::kTextSecondary, theme::kOnFocusMuted, lit()));
-}
-
-void PosterCard::draw(Ui &ui) {
-    if (grow_.value <= 0) return;
-    const wnk::Rect f = frame();
-    // From the picture's edges out to the whole card, and a little past it.
-    const float in = kPad - grow_.value * 1.3f;
-    // With nothing written under it, the card ends at the picture.
-    const bool bare = title_->text().empty() && subtitle_->text().empty() && progress_ < 0;
-    const wnk::Rect last = bare ? image_->frame() : (subtitle_->text().empty() ? title_ : subtitle_)->frame();
-    ui.renderer().fill_rect({f.x + in, f.y + in, f.w - in * 2, last.y + last.h + kPad + (bare ? 0 : 2) - f.y - in * 2}, ui.fade(theme::kFocusFill.with_alpha(lit())), 36);
+    place_picture(ui);
 }
 
 void PosterCard::draw_over(Ui &ui) {
@@ -97,7 +96,11 @@ void PosterCard::draw_over(Ui &ui) {
         const wnk::render::TextStyle s{ui.theme().bold, p.w * (quiet_ ? 0.34f : 0.45f), ui.fade(quiet_ ? theme::kTextSecondary.with_alpha(0.6f) : theme::kOnFocus)};
         r.draw_text(s, {p.x + (p.w - r.measure_text(s, letter)) * 0.5f, p.y + (p.h - r.line_height(s)) * 0.5f + r.ascent(s)}, letter);
     }
-    round_corners(ui, p, 22, mix(theme::kBackground, theme::kFocusFill, lit()));
+    round_corners(ui, p, kRadius, theme::kBackground);
+    if (grow_.value > 0) {
+        const float out = kGap + kRing;
+        ui.renderer().stroke_rect({p.x - out, p.y - out, p.w + out * 2, p.h + out * 2}, ui.fade(theme::kFocusFill.with_alpha(lit())), kRing, kRadius + out);
+    }
     if (seen_ >= 0) {
         const wnk::Rect b{p.x + 18, p.y + p.h - 26, p.w - 36, kBarHeight};
         ui.renderer().fill_rect(b, ui.fade(theme::kScrim.with_alpha(0.72f)), kBarHeight / 2);

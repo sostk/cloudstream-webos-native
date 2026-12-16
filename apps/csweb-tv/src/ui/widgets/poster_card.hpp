@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // A title in a row or grid (docs/design/redesign): a rounded picture with its name and a second line
-// under it, and a progress bar when it has been started. Focused, the whole card comes to sit on a
-// solid white block that grows out from behind the picture; the text turns dark on it.
+// under it, and a progress bar when it has been started. Focused, the picture grows a little
+// and a thin white ring appears around it, as on the profiles.
 // It is the cell of a CollectionView (cell()), which handles OK.
 #pragma once
 
@@ -18,7 +18,7 @@ namespace csweb::ui {
 
 class PosterCard : public wnk::ui::View {
  public:
-    static constexpr float kPad = 14;      // the white block reaches this far around the picture
+    static constexpr float kPad = 14;      // the focus ring reaches this far around the picture
     static constexpr float kSpacing = 8;   // between the cells of a row
     static constexpr float kEdge = 10;     // a row's own edge, so a focused card is not clipped
 
@@ -39,12 +39,13 @@ class PosterCard : public wnk::ui::View {
     wnk::Size measure_content(wnk::ui::Ui &ui, wnk::Size available) override;
     void layout_content(wnk::ui::Ui &ui, const wnk::Rect &content) override;
     void update(wnk::ui::Ui &ui, float dt) override;
-    void draw(wnk::ui::Ui &ui) override;
     void draw_over(wnk::ui::Ui &ui) override;
 
  private:
+    void place_picture(wnk::ui::Ui &ui);
     float lit() const { return grow_.value / kPad; }  // 0 at rest, 1 focused
     float aspect_;
+    wnk::Rect picture_;  // at rest
     bool quiet_ = false;
     float progress_ = -1, seen_ = -1;
     wnk::ui::ImageView *image_;
