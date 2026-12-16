@@ -8,6 +8,7 @@
 #include "ui/widgets/art.hpp"
 #include "ui/widgets/glass_dialog.hpp"
 #include "ui/widgets/page_keys.hpp"
+#include "ui/widgets/top_scroll.hpp"
 #include "ui/widgets/pill_button.hpp"
 #include "ui/widgets/poster_card.hpp"
 #include "ui/widgets/side_menu.hpp"
@@ -78,17 +79,17 @@ Label &row_title(View &to, const std::string &text) {
 
 HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     name = "home";
-    auto &scroll = add<ScrollView>();
-    scroll.margin = 110;
-    auto &layers = scroll.add<View>();  // the page, and the source button over its top right corner
-    layers.set_width(Dim::fill());
-    auto &page = layers.add<Column>(0);
+    auto &scroll = add<TopScroll>();
+    scroll_ = &scroll;
+    scroll.margin = 124;  // a focused card stays clear of the clock and the source button
+    auto &page = scroll.add<Column>(0);
     page.set_width(Dim::fill());
 
     // CloudStream's TV home: the featured title is a banner at the top of the scrolling list
     // (home_preview_info_btt), not a background behind every row; it scrolls away with the page.
     banner_ = &page.add<View>();
     banner_->set_width(Dim::fill()).set_height(Dim::fixed(kBannerH));
+    scroll.head = banner_;
     art_ = &banner_->add<HeroArt>();
     art_->set_width(Dim::fill()).set_height(Dim::fixed(kArtH));
     hero_ = &banner_->add<Column>(20);
@@ -182,9 +183,13 @@ HomeScreen::HomeScreen(app::Services &s) : MenuScreen("Home"), s_(s) {
     rows_loading_ = &row_title(*rows_skeleton_, "");
     rows_box_ = &content_->add<Column>(8);
 
-    auto &corner = layers.add<wnk::ui::Row>(14);
-    corner.set_align(Align::End, Align::Start);
-    corner.set_padding({0, 30, 36, 0});
+    // Over the page, not in it: it stays in its place while the rows scroll under it.
+    auto &place = add<wnk::ui::Row>(0);
+    place.set_align(Align::End, Align::Start);
+    place.set_padding({0, 30, 36, 0});
+    auto &corner = place.add<wnk::ui::Row>(14);
+    corner.set_padding({28, 0, 0, 0});
+    corner_ = &corner;
     clock_ = &corner.add<Label>("");
     clock_->set_bold(true).set_font_size(34).set_align(Align::Start, Align::Center);
     provider_button_ = &corner.add<PillButton>("Source", "extensions", PillButton::Style::Ghost,
@@ -231,9 +236,15 @@ void HomeScreen::on_show(Ui &ui) {
     if (first) focus_start(ui);
 }
 
+void HomeScreen::focus_source(Ui &ui) {
+    scroll_->scroll_to(0);
+    ui.focus(provider_button_);
+}
+
 void HomeScreen::focus_start(Ui &ui) {
     View *at = hero_buttons().first;
-    ui.focus(at != nullptr ? at : provider_button_);  // until the hero has something (update())
+    if (at != nullptr) ui.focus(at);
+    else focus_source(ui);  // until the hero has something (update())
 }
 
 void HomeScreen::update_because() {
@@ -480,11 +491,14 @@ void HomeScreen::show_message(const std::string &text, StateAction action) {
         kept_.reset();
     }
     state_text(text, action);
-    if (held && u != nullptr && !fresh_) u->focus(state_button_->visible() ? static_cast<View *>(state_button_) : provider_button_);
+    if (held && u != nullptr && !fresh_) {
+        if (state_button_->visible()) u->focus(state_button_);
+        else focus_source(*u);
+    }
 }
 
 void HomeScreen::retry(Ui &ui) {
-    ui.focus(provider_button_);  // the button pressed goes away
+    focus_source(ui);  // the button pressed goes away
     if (!provider_.empty()) {
         load(ui, provider_);
         return;
@@ -581,21 +595,29 @@ bool HomeScreen::on_action(Ui &ui, const wnk::input::ActionEvent &e) {
         // The source button stands in the far corner: from the hero's buttons Up, or Right past the last.
         const bool at_last = ui.is_focused(last), at_hero = at_last || ui.is_focused(first);
         if ((e.action == Action::Up && at_hero) || (e.action == Action::Right && at_last)) {
-            ui.focus(provider_button_);
+            focus_source(ui);
             return true;
         }
         // Down to the titles, not to "Clear history", which is nearer (Up from the row reaches it).
         if (e.action == Action::Down && resume_rail_->visible() && at_hero) return ui.focus_within(resume_rail_);
-        if (ui.is_focused(provider_button_) && (e.action == Action::Down || e.action == Action::Left)) {
+        const bool at_top = scroll_->scroll_offset().y < 1;
+        if (at_top && ui.is_focused(provider_button_) && (e.action == Action::Down || e.action == Action::Left)) {
             ui.focus(last);
             return true;
         }
+        // It is in sight from every row: an arrow among the rows must not end on it. Back in update().
+        if (!ui.is_focused(provider_button_)) provider_button_->set_focusable(false);
     }
     return MenuScreen::on_action(ui, e);
 }
 
 void HomeScreen::update(Ui &ui, float dt) {
     MenuScreen::update(ui, dt);
+    provider_button_->set_focusable(true);
+    // Nothing behind it over the artwork; a dark shape once rows pass under it.
+    wnk::render::Color back = theme::kGlass;
+    back.a *= std::clamp(scroll_->scroll_offset().y / 160, 0.0f, 1.0f);
+    corner_->set_background(back, 38);
     if (!used_ && ui.is_focused(provider_button_) && hero_buttons().first != nullptr) focus_start(ui);
     if (hero_->visible()) {
         hero_in_ = std::min(1.0f, hero_in_ + dt * 4);
@@ -734,7 +756,7 @@ void HomeScreen::request_section(Ui &, int index) {
                 waited_ = 0;
                 if (state_->visible()) {  // "is taking a while"
                     Ui *u = this->ui();
-                    if (u != nullptr && u->has_focus_within(state_)) u->focus(provider_button_);
+                    if (u != nullptr && u->has_focus_within(state_)) focus_source(*u);
                     state_->set_visible(false);
                     hero_skeleton_->set_shapes(hero_shapes());
                 }
@@ -935,6 +957,7 @@ void HomeScreen::open_provider_picker(Ui &ui) {
             s_.settings->set(kHomeProvider, name.empty() ? std::string(kNoneProvider) : name);
             dlg->dismiss(ui);
             keep_resume_ = false;  // the viewer asked for this source's titles
+            scroll_->scroll_to(0);
             load(ui, chosen_provider());
         };
     };

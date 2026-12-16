@@ -93,11 +93,12 @@ ContentKeys clearkey_keys(const runtime::Link &link) {
 }
 
 std::unique_ptr<MediaSource> make_source(const runtime::Link &link, std::shared_ptr<wnk::net::HttpTransport> http,
-                                         const DeviceMediaCaps &device, int max_height, PinnedQuality quality) {
+                                         const DeviceMediaCaps &device, int max_height, PinnedQuality quality,
+                                         bool use_dolby_vision) {
     wnk::net::Headers headers;
     for (auto &h : link_headers(link)) headers.push_back(std::move(h));
     const ContentKeys keys = clearkey_keys(link);
-    auto make_adaptive = [link, http, device, max_height, quality, headers, keys]() -> std::unique_ptr<MediaSource> {
+    auto make_adaptive = [link, http, device, max_height, quality, headers, keys, use_dolby_vision]() -> std::unique_ptr<MediaSource> {
         AdaptiveSourceOptions o;
         o.keys = keys;
         if (link.drm && link.drm->clearkey()) {
@@ -118,13 +119,14 @@ std::unique_ptr<MediaSource> make_source(const runtime::Link &link, std::shared_
             o.max_bandwidth = quality.bandwidth;
             o.adaptive_bitrate = false;
         }
-        o.dolby_vision = device.dolby_vision == true;
+        o.dolby_vision = device.dolby_vision == true && use_dolby_vision;
         return std::make_unique<AdaptiveSource>(o);
     };
     if (is_adaptive(link)) return make_adaptive();
     FfmpegSourceOptions o;
     o.http = http;
     o.http_stream.headers = headers;
+    o.dolby_vision_as_hdr10 = !use_dolby_vision;
     o.decryption_keys = keys;  // Common Encryption in a single MP4 file
     std::unique_ptr<MediaSource> video = std::make_unique<FfmpegSource>(std::move(o));
     if (link.link_type == "VIDEO" || link.link_type.empty()) {

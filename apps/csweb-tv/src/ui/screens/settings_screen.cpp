@@ -218,7 +218,7 @@ SettingsScreen::SettingsScreen(app::Services &s) : MenuScreen("Settings"), s_(s)
     player.add<Toggle>("Prefer Dolby Vision", settings::prefer_dolby_vision(*st), [st](Ui &, bool on) {
         st->set(settings::kPreferDolbyVision, on);
     }).set_description(s_.device.dolby_vision == true
-                           ? "Prioritize Dolby Vision streams (supported by this TV)"
+                           ? "Choose Dolby Vision streams first. Off: they play as HDR10 where they can"
                            : (s_.device.dolby_vision == false
                                   ? "Prioritize Dolby Vision streams (not supported by this TV display)"
                                   : "Prioritize Dolby Vision streams when available"))
@@ -272,6 +272,9 @@ SettingsScreen::SettingsScreen(app::Services &s) : MenuScreen("Settings"), s_(s)
     layout.add<Toggle>("Show cast in details", st->get_bool(settings::kShowCast, true), [st](Ui &, bool on) {
         st->set(settings::kShowCast, on);
     }).name = "settings.cast";
+    layout.add<Toggle>("Fill in missing details from TMDB", st->get_bool(settings::kTitleDetails, true), [st](Ui &, bool on) {
+        st->set(settings::kTitleDetails, on);
+    }).set_description("Plot, year, rating, artwork and cast a plugin leaves out").name = "settings.title_details";
     layout.add<Toggle>("Find missing cast photos on TMDB", st->get_bool(settings::kCastPhotos, true), [st](Ui &, bool on) {
         st->set(settings::kCastPhotos, on);
     }).name = "settings.cast_photos";
@@ -295,7 +298,7 @@ SettingsScreen::SettingsScreen(app::Services &s) : MenuScreen("Settings"), s_(s)
     runtime_->set_muted(true).set_max_lines(3);
     about.add<Label>(std::string("CSWeb TV ") + CSWEB_VERSION + " · runs CloudStream plugins on this TV").set_muted(true);
     // TMDB's terms ask for this notice.
-    about.add<Label>("Search suggestions and some cast photos come from TMDB. This product uses the TMDB API but is not "
+    about.add<Label>("Search suggestions, details a plugin leaves out and some cast photos come from TMDB. This product uses the TMDB API but is not "
                      "endorsed or certified by TMDB.").set_muted(true).set_max_lines(2);
     update_ = &about.add<ValueRow>("Check for updates", std::string("Version ") + CSWEB_VERSION,
                                   [this](Ui &ui) { check_for_updates(ui); });

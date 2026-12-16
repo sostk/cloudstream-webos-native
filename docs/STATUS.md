@@ -22,7 +22,7 @@ panels instead of centred dialogs, floating player controls and an up-next card,
 start, setup and profile screens. The flows are unchanged.
 - Arrows: only Left opens the side menu; Up and Down stay in their column in Settings; Home's source button
   is reached with Up from the hero's buttons.
-- Kit 96b0388. Host: ctest 146/146, `python3 -m unittest discover -s tests` 32 run, 1 skipped.
+- Kit f7cde97. Host: ctest 147/147, `python3 -m unittest discover -s tests` 32 run, 1 skipped.
   `webos-release` csweb-tv-ipk builds, check-package passed (99.1 MB).
 - Screens: evidence/app-host/20261216-redesign/ (host build, test plugin).
 - After the first review: poster-only heroes are filled with the blurred poster, the fade is dithered (no
@@ -99,7 +99,16 @@ a timeline.
   PC with the real PlayZTV plugin, the long list with 47 made-up entries; CH keys not tried. In 0.10.12, installed on the LG C1
   2026-12-16, not tried there.
 - Title page: a round Back button in the top left margin (Up, or Left from the first button); the page still starts on
-  Play or Resume. Checked on the PC; after 0.10.12.
+  Play or Resume. In line with the title since 0.10.14 (in the margin in 0.10.13).
+- Home: the clock and the source button stay in place while the page scrolls under them; arrows among the rows never end
+  on the button, only the pointer or the featured title's buttons reach it.
+- Title page: what a plugin leaves out (plot, year, length, rating, genres, backdrop, cast) comes from TMDB, only for the
+  same name in the same year or the next to it; "Fill in missing details from TMDB" in Settings turns it off. An
+  addition to CloudStream. Round cast photos.
+- Dolby Vision showing green (reported 2026-12-16 on the LG C1, YTS MX's 4K link): the log has the record as 8.1, the TV
+  in DolbyVision and no dropped frames. Cause NOT confirmed. Kit f7cde97 reads the profile from the stream's RPU and declares
+  that, and logs both with the colour description; "Prefer Dolby Vision" off plays 8.1 and 7 as HDR10. To be checked on
+  the TV. The four above are in 0.10.14, checked on the PC except Dolby Vision (unit test of the RPU reader only).
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu

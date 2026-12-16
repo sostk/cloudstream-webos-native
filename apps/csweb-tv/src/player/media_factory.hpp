@@ -31,7 +31,8 @@ struct PinnedQuality {
 };
 std::unique_ptr<wnk::media::MediaSource> make_source(const runtime::Link &link, std::shared_ptr<wnk::net::HttpTransport> http,
                                                      const wnk::media::DeviceMediaCaps &device, int max_height = 2160,
-                                                     PinnedQuality quality = {});
+                                                     PinnedQuality quality = {},
+                                                     bool use_dolby_vision = true);  // false: as HDR10 where the file allows
 bool is_adaptive(const runtime::Link &link);
 // The content key of a ClearKey link (normalised to hex), empty otherwise.
 wnk::media::ContentKeys clearkey_keys(const runtime::Link &link);

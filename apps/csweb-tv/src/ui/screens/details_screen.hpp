@@ -49,6 +49,8 @@ class DetailsScreen : public wnk::ui::Screen {
     void read_plot(wnk::ui::Ui &ui);
     void refresh_play();           // which episode Play starts
     bool live() const { return details_.type == "Live" || item_.type == "Live"; }
+    void show_facts(wnk::ui::Ui &ui);  // the name, the line of facts, the plot and the artwork
+    void find_details();               // what the plugin leaves out
     void show_cast();
     void find_cast_photos();       // for those the plugin sends without one
     void try_cast(std::vector<int> ids, bool series);
@@ -111,7 +113,7 @@ class DetailsScreen : public wnk::ui::Screen {
     wnk::ui::CollectionView *cast_ = nullptr;  // ActorAdaptor: photo, name, role
     wnk::ui::Row *cast_names_ = nullptr;       // in its place when nobody has a photo
     bool cast_pending_ = false;                // photos are being looked for
-    wnk::async::CancellationSource cast_cancel_;
+    wnk::async::CancellationSource cast_cancel_, details_cancel_;
     wnk::ui::CollectionView *more_ = nullptr;
     wnk::async::Lifetime life_;
 };

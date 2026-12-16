@@ -26,7 +26,7 @@ class PosterCard : public wnk::ui::View {
     PosterCard(std::string title, std::string image_url, std::string subtitle = {}, float aspect = 1.5f);
     PosterCard &set_progress(float p);  // 0..1, a bar under the picture; below 0: none
     PosterCard &set_seen(float p);      // the same on the picture itself, where only some cards have one
-    PosterCard &set_quiet(bool on);     // without a picture: a grey letter, not one on a colour
+    PosterCard &set_person();           // a round photo, the text centred under it; without one a grey letter
     std::string accessible_text() const override;
 
     // The cell a picture of this size needs; `bar`: the row's cards may show progress.
@@ -46,7 +46,7 @@ class PosterCard : public wnk::ui::View {
     float lit() const { return grow_.value / kPad; }  // 0 at rest, 1 focused
     float aspect_;
     wnk::Rect picture_;  // at rest
-    bool quiet_ = false;
+    bool person_ = false;
     float progress_ = -1, seen_ = -1;
     wnk::ui::ImageView *image_;
     wnk::ui::Label *title_, *subtitle_;

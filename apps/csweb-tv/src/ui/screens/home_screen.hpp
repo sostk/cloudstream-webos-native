@@ -31,6 +31,8 @@
 
 namespace csweb::ui {
 
+class TopScroll;
+
 class HeroArt;
 class WatchProgress;
 class PillButton;
@@ -133,6 +135,9 @@ class HomeScreen : public MenuScreen {
     bool shown_ = false;
     double requested_ms_ = 0;      // when the current source's rows were asked for
     bool first_row_logged_ = false;
+    void focus_source(wnk::ui::Ui &ui);  // the source button, with the page at its top
+    TopScroll *scroll_ = nullptr;
+    wnk::ui::Row *corner_ = nullptr;  // clock and source button: stay while the page scrolls under them
     PillButton *provider_button_ = nullptr;
     wnk::ui::Label *clock_ = nullptr;
     wnk::ui::Column *content_ = nullptr;

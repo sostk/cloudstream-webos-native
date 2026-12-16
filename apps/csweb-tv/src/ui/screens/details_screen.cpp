@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "search/cast_photos.hpp"
+#include "search/title_details.hpp"
 #include "ui/screens/details_screen.hpp"
 
 #include "core/guard.hpp"
 #include "settings/preferences.hpp"
 #include "ui/theme/theme.hpp"
+#include "ui/widgets/top_scroll.hpp"
 #include "ui/widgets/art.hpp"
 #include "ui/widgets/glass_dialog.hpp"
 #include "ui/widgets/link_row.hpp"
@@ -34,8 +36,10 @@ bool present(const std::string &s) { return !s.empty() && s != "null"; }
 
 namespace {
 constexpr float kActionH = theme::kPillH;  // Play, Resume and the library button (issue #26: 72 read small on a TV)
-constexpr float kHeroH = 604;  // a series' seasons and episodes fit under it without scrolling
-constexpr float kTextW = 860;
+constexpr float kHeroH = 640;  // a series' seasons and episodes fit under it without scrolling
+constexpr float kTextW = 860, kHeadW = 1000;
+constexpr float kTitleSize = 84, kLongTitleSize = 64;
+constexpr float kBackTop = 36, kBackH = 64;
 constexpr float kStillW = 400, kStillH = 208;
 constexpr float kLinkW = 856, kLinkGap = 16;
 constexpr int64_t kLinksMs = 20 * 60 * 1000;  // RepoLinkGenerator keeps links this long
@@ -43,22 +47,6 @@ constexpr float kWatched = 0.9f;              // NEXT_WATCH_EPISODE_PERCENTAGE
 constexpr wnk::Size kEpisodeCell = PosterCard::cell(kStillW, kStillH);
 constexpr wnk::Size kPosterCell = PosterCard::cell(theme::kPosterW, theme::kPosterH);
 constexpr wnk::Size kCastCell = PosterCard::cell(190, 190);
-
-// With the selection on the title's buttons the page is at its very top, not just far enough to show them.
-class Page : public ScrollView {
- public:
-    View *hero = nullptr;
-
- protected:
-    void on_descendant_focused(Ui &ui, View *child, View *focused) override {
-        for (const View *v = focused; v != nullptr; v = v->parent()) {
-            if (v != hero) continue;
-            if (ui.focus_source() != wnk::ui::FocusSource::Pointer) scroll_to(0);
-            return;
-        }
-        ScrollView::on_descendant_focused(ui, child, focused);
-    }
-};
 
 Label &row_title(View &to, const std::string &text) {
     auto &l = to.add<Label>(text);
@@ -71,26 +59,26 @@ Label &row_title(View &to, const std::string &text) {
 DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::SearchResult item, bool resume)
     : Screen(item.name), s_(s), provider_(std::move(provider)), item_(std::move(item)), resume_on_load_(resume) {
     name = "details";
-    auto &scroll = add<Page>();
+    auto &scroll = add<TopScroll>();
     scroll.margin = 26;
     auto &page = scroll.add<Column>(0);
     page.set_width(Dim::fill());
 
     // The title over its artwork, from edge to edge, as Home's featured title.
     auto &hero = page.add<View>();
-    scroll.hero = &hero;
+    scroll.head = &hero;
     hero.set_width(Dim::fill()).set_height(Dim::fixed(kHeroH));
     art_ = &hero.add<HeroArt>();
     art_->set_width(Dim::fill()).set_height(Dim::fixed(kHeroH + 140));  // its foot runs under the rows
     art_->set_poster_top(56);
     art_->set_art({}, item_.poster_url);
     auto &head = hero.add<Column>(14);
-    head.set_width(Dim::fixed(theme::kSafeX + 1000)).set_height(Dim::fill());
-    head.set_padding({theme::kSafeX, 0, 0, 0});
+    head.set_width(Dim::fixed(theme::kSafeX + kHeadW)).set_height(Dim::fill());
+    head.set_padding({theme::kSafeX, kBackTop + kBackH + 10, 0, 14});
     head.set_align(Align::Start, Align::Center);
-    head.set_justify(Align::Center);
+    head.set_justify(Align::End);
     title_ = &head.add<Label>(item_.name, TextRole::Title);
-    title_->set_font_size(84).set_bold(true).set_max_lines(2);
+    title_->set_font_size(kTitleSize).set_bold(true).set_max_lines(2);
     meta_ = &head.add<Label>("");
     meta_->set_font_size(32);
     progress_ = &head.add<WatchProgress>();
@@ -134,8 +122,8 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
     more_text_->name = "details.more_text";
     more_text_->set_visible(false);
     auto &corner = hero.add<wnk::ui::Row>(0);
-    corner.set_padding({14, 40, 0, 0});  // in the margin: a long title takes the whole height beside it
-    back_ = &corner.add<PillButton>("", "back", PillButton::Style::Glass, [this](Ui &ui) { s_.router->back(ui); }, 64);
+    corner.set_padding({theme::kSafeX, kBackTop, 0, 0});  // over the title, in line with it
+    back_ = &corner.add<PillButton>("", "back", PillButton::Style::Glass, [this](Ui &ui) { s_.router->back(ui); }, kBackH);
     back_->accessible_label = "Back";
     back_->name = "details.back";
     library_sub_ = s_.library->changed.subscribe([this] { refresh_library(); });
@@ -211,6 +199,7 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
 DetailsScreen::~DetailsScreen() {
     if (request_ != 0) s_.runtime->cancel(request_);
     cast_cancel_.cancel();
+    details_cancel_.cancel();
     stop_links();
 }
 
@@ -348,10 +337,14 @@ std::string DetailsScreen::group_label(const runtime::EpisodeGroup &g) const {
     return label.empty() ? "Episodes" : label;
 }
 
-void DetailsScreen::show(Ui &ui) {
-    runtime::use_movie(details_);
+void DetailsScreen::show_facts(Ui &ui) {
     const runtime::Details &d = details_;
     if (present(d.name)) title_->set_text(d.name);
+    // A name of two lines: smaller, and less of the plot, so it stays clear of Back.
+    title_->set_font_size(kTitleSize);
+    const bool longer = ui.renderer().measure_text(title_->style(ui), title_->text()) > kHeadW;
+    if (longer) title_->set_font_size(kLongTitleSize);
+    plot_->set_max_lines(longer ? 2 : 3);
     std::string meta;
     auto add = [&meta](const std::string &s) {
         if (!present(s)) return;
@@ -369,6 +362,12 @@ void DetailsScreen::show(Ui &ui) {
     plot_text_ = present(d.plot) ? d.plot : std::string();
     show_text();
     art_->set_art(d.background_url, !d.poster_url.empty() ? d.poster_url : item_.poster_url);
+}
+
+void DetailsScreen::show(Ui &ui) {
+    runtime::use_movie(details_);
+    const runtime::Details &d = details_;
+    show_facts(ui);
 
     groups_ = d.episodes.empty() ? decltype(groups_){} : group_episodes(d.episodes);
     const bool episodic = !groups_.empty();
@@ -414,6 +413,7 @@ void DetailsScreen::show(Ui &ui) {
     links_box_->set_visible(live() && !episodic && !d.data_url.empty() && !d.coming_soon);
     if (links_box_->visible()) load_links();
 
+    find_details();
     find_cast_photos();
     show_cast();
 
@@ -499,7 +499,7 @@ void DetailsScreen::show_cast() {
     cast_->set_items(show && photos ? actors.size() : 0, [this](Ui &, size_t i) {
         const auto &a = details_.actors[i];
         auto card = std::make_unique<PosterCard>(a.name, present(a.image) ? a.image : std::string(), present(a.role) ? a.role : std::string(), 1.0f);
-        card->set_quiet(true);
+        card->set_person();
         return card;
     });
     cast_names_->clear_children();
@@ -509,6 +509,36 @@ void DetailsScreen::show_cast() {
         cast_names_->add<PillButton>(a.name + (present(a.role) ? " (" + a.role + ")" : std::string()), "", PillButton::Style::Ghost, [](Ui &) {}, 64);
     }
     if (focused) u->focus(cast_names_->children().front().get());
+}
+
+void DetailsScreen::find_details() {
+    details_cancel_.cancel();
+    details_cancel_ = wnk::async::CancellationSource();
+    if (s_.http == nullptr || !s_.settings->get_bool(settings::kTitleDetails, true) || !search::wants_title_details(details_)) return;
+    const bool series = !groups_.empty() || details_.type == "TvSeries";
+    const search::TitleKey key = search::title_key(details_.name, details_.year > 0 ? details_.year : item_.year);
+    wnk::net::HttpRequest req;
+    req.url = search::title_search_url(key.name, series);
+    req.timeout_ms = 5000;
+    req.max_response_bytes = 1u << 20;
+    const bool asked = s_.http->send(req, details_cancel_.token(), life_.weak(), [this, series, key](wnk::net::HttpResponse res) {
+        const int id = res.ok() ? search::same_title(res.body, key) : 0;
+        if (id == 0) return WNK_LOGI(kCat, "details: not found on TMDB");
+        wnk::net::HttpRequest more;
+        more.url = search::title_details_url(id, series);
+        more.timeout_ms = 5000;
+        more.max_response_bytes = 4u << 20;
+        const bool sent = s_.http->send(more, details_cancel_.token(), life_.weak(), [this, series](wnk::net::HttpResponse r) {
+            const bool no_cast = details_.actors.empty();
+            Ui *u = this->ui();
+            if (!r.ok() || u == nullptr || !search::fill_details(r.body, series, details_)) return;
+            WNK_LOGI(kCat, "details: gaps filled from TMDB");
+            show_facts(*u);
+            if (no_cast) show_cast();
+        });
+        if (!sent) WNK_LOGW(kCat, "details: TMDB not asked");
+    });
+    if (!asked) WNK_LOGW(kCat, "details: TMDB not asked");
 }
 
 void DetailsScreen::find_cast_photos() {

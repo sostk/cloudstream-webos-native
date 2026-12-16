@@ -512,7 +512,7 @@ void PlayerScreen::open_link(Ui &ui, const runtime::Link &link, const std::strin
     }
     controller_ = std::make_unique<PlaybackController>(player::make_source(link, http, s_.device,
                                                                            settings::preferred_max_height(*s_.settings),
-                                                                           quality_),
+                                                                           quality_, settings::prefer_dolby_vision(*s_.settings)),
                                                        player::make_backend(s_.device),
                                                        s_.ctx->dispatcher(), PlaybackOptions{});
     controller_->set_state_callback(core::guarded(life_.weak(), [this](PlayState from, PlayState to, const PlaybackSnapshot &snap) {

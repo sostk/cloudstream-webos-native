@@ -15,39 +15,13 @@ namespace {
 constexpr const char *kImages = "https://image.tmdb.org/t/p/w185";
 using Words = std::vector<std::string>;
 
+Words words(const std::string &s) { return title_words(s); }
+
 bool blank(const std::string &s) { return s.empty() || s == "null"; }
 
 std::string text(const nlohmann::json &item, const char *key) {
     const auto it = item.find(key);
     return it != item.end() && it->is_string() ? it->get<std::string>() : std::string();
-}
-
-// Lower-case words without accents, punctuation and doubled letters.
-Words words(const std::string &s) {
-    static const char latin[] = "aaaaaaaceeeeiiiidnooooo ouuuuypsaaaaaaaceeeeiiiidnooooo ouuuuypy";  // U+00C0..U+00FF
-    Words out;
-    std::string word;
-    auto put = [&word](char c) {
-        if (word.empty() || word.back() != c) word += c;
-    };
-    for (size_t i = 0; i < s.size(); i++) {
-        const auto c = static_cast<unsigned char>(s[i]);
-        const auto next = static_cast<unsigned char>(i + 1 < s.size() ? s[i + 1] : 0);
-        if (c == 0xC3 && next >= 0x80 && next <= 0xBF) {
-            if (latin[next - 0x80] != ' ') put(latin[next - 0x80]);
-            i++;
-        } else if (c >= 0x80) {
-            word += s[i];
-        } else if (c >= 'A' && c <= 'Z') {
-            put(static_cast<char>(c - 'A' + 'a'));
-        } else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
-            put(s[i]);
-        } else if (c != '\'' && !word.empty()) {
-            out.push_back(std::exchange(word, {}));
-        }
-    }
-    if (!word.empty()) out.push_back(word);
-    return out;
 }
 
 bool contains(const Words &all, const Words &part) {
