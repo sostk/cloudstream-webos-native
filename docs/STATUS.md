@@ -49,7 +49,11 @@ start, setup and profile screens. The flows are unchanged.
 - Seasons and episodes fit under the hero without scrolling, the focused episode's synopsis shows in the hero,
   a long plot has Read more, a page that failed to load has Try again.
 - Checked on the PC with a sample plugin (not a real provider): evidence/app-host/20261216-title-pages. ctest
-  145/145, package 0.10.5 built. Not yet on the TV, and not yet with a real live plugin.
+  145/145.
+- On the LG C1 (0.10.5, 2026-12-16) with the installed PlayZTV plugin, unmodified: a live event's page listed
+  2 links 0.3 s after its details; one cannot play (not a web address), the other played 2.4 s after it was chosen,
+  buffering once for 2.3 s at the start. Back returned to the link, then to the event on Home. Home with the full-width
+  artwork drew a frame every 19-20 ms, the screen's own 50 Hz. Not tried there: movie and series pages, Resume.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
@@ -57,7 +61,7 @@ and fades into the page; a poster-only title has its poster blurred over all of 
 posters stand whole at the right. The menu has no panel; its icons always show their names (the
 mockup's icons-only menu that opened was built first, then replaced at the user's request), so the page never moves. Home starts on Resume, and the other tabs on their first control. The page is darker
 (#15161A), buttons are round. Switches that are off show their track. Screenshots made with sample titles:
-evidence/app-host/20261216-hero (home-wide and home-failed still show the menu without names). ctest 145/145, package 0.10.5 built. Not yet on the TV: frame rate there with the full-width artwork.
+evidence/app-host/20261216-hero (home-wide and home-failed still show the menu without names). ctest 145/145. On the TV: see above.
 
 ## Home remembers each source's last page (2026-12-16)
 The rows and featured title of the four sources used last are kept (library/home_pages: names, addresses and
