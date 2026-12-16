@@ -11,6 +11,9 @@ using namespace wnk::ui;
 
 namespace {
 constexpr size_t kDigits = 4;
+constexpr float kKeyW = 248, kKeyH = 176, kKeyGap = 24, kKeysW = kKeyW * 3 + kKeyGap * 2;
+constexpr float kTextW = 700, kColumnGap = 120;
+constexpr float kDot = 64, kDotStep = 104;
 
 // A digit key, white when focused.
 class Key : public Button {
@@ -22,14 +25,14 @@ class Key : public Button {
 
  protected:
     wnk::Size measure_content(Ui &, wnk::Size) override {
-        return {150, 92};
+        return {kKeyW, kKeyH};
     }
     void draw(Ui &ui) override {
         auto &r = ui.renderer();
         const wnk::Rect f = frame();
         const bool focused = ui.is_focused(this);
-        r.fill_rect(f, ui.fade(focused ? theme::kFocusFill : theme::kSurfaceRaised), 32);
-        const wnk::render::TextStyle s{ui.theme().bold, text().size() > 1 ? 30.0f : 42.0f, ui.fade(focused ? theme::kOnFocus : theme::kText)};
+        r.fill_rect(f, ui.fade(focused ? theme::kFocusFill : theme::kSurfaceRaised), 48);
+        const wnk::render::TextStyle s{ui.theme().bold, text().size() > 1 ? 42.0f : 76.0f, ui.fade(focused ? theme::kOnFocus : theme::kText)};
         const float w = r.measure_text(s, text());
         r.draw_text(s, {f.x + (f.w - w) * 0.5f, f.y + (f.h - r.line_height(s)) * 0.5f + r.ascent(s)}, text());
     }
@@ -40,16 +43,16 @@ class Dots : public View {
     explicit Dots(const std::string &entered) : entered_(entered) {}
 
  protected:
-    wnk::Size measure_content(Ui &, wnk::Size) override { return {kDigits * 40 + (kDigits - 1) * 26.0f, 40}; }
+    wnk::Size measure_content(Ui &, wnk::Size) override { return {(kDigits - 1) * kDotStep + kDot, kDot}; }
     void draw(Ui &ui) override {
         auto &r = ui.renderer();
         const wnk::Rect f = frame();
         for (size_t i = 0; i < kDigits; i++) {
-            const wnk::Rect d{f.x + i * 66.0f, f.y, 40, 40};
+            const wnk::Rect d{f.x + i * kDotStep, f.y, kDot, kDot};
             if (i < entered_.size()) {
-                r.fill_rect(d, ui.fade(theme::kAccent), 20);
+                r.fill_rect(d, ui.fade(theme::kAccent), kDot / 2);
             } else {
-                r.stroke_rect(d, ui.fade(theme::kText), 4, 20);
+                r.stroke_rect(d, ui.fade(theme::kText), 5, kDot / 2);
             }
         }
     }
@@ -59,15 +62,24 @@ class Dots : public View {
 };
 }  // namespace
 
-PinPad::PinPad(Submit on_submit) : Column(24), on_submit_(std::move(on_submit)) {
-    prompt_ = &add<Label>("");
-    prompt_->set_bold(true).set_font_size(64);
-    prompt_->set_align(Align::Center, Align::Start);
-    dots_ = &add<Dots>(entered_);
-    dots_->set_align(Align::Center, Align::Start);
-    auto &keys = add<Grid>(3, 16);
-    keys.set_width(Dim::fixed(150 * 3 + 16 * 2));
-    keys.set_align(Align::Center, Align::Start);
+PinPad::PinPad(Submit on_submit) : Row(kColumnGap), on_submit_(std::move(on_submit)) {
+    set_width(Dim::fill()).set_height(Dim::fill());
+    const float side = (1920 - kTextW - kColumnGap - kKeysW) / 2;
+    set_padding({side, 0, side, 0});
+    auto &left = add<Column>(44);
+    left.set_width(Dim::fixed(kTextW));
+    left.set_align(Align::Start, Align::Center);
+    prompt_ = &left.add<Label>("");
+    prompt_->set_bold(true).set_font_size(84).set_max_lines(3);
+    prompt_->set_width(Dim::fill());
+    dots_ = &left.add<Dots>(entered_);
+    hint_ = &left.add<Label>("");
+    hint_->set_font_size(36).set_max_lines(2);
+    hint_->set_width(Dim::fill());
+    hint_->set_height(Dim::fixed(96));  // the rest stays in place when it appears
+    auto &keys = add<Grid>(3, kKeyGap);
+    keys.set_width(Dim::fixed(kKeysW));
+    keys.set_align(Align::Start, Align::Center);
     keys.set_focus_scope();
     auto digit = [&](char c) {
         auto &k = keys.add<Key>(std::string(1, c), [this, c](Ui &ui) { press(ui, c); });
@@ -85,17 +97,14 @@ PinPad::PinPad(Submit on_submit) : Column(24), on_submit_(std::move(on_submit)) 
     });
     close.name = "pin.close";
     close.accessible_label = "Close";
-    hint_ = &add<Label>("", TextRole::Small);
-    hint_->set_font_size(theme::kLabel);
-    hint_->set_align(Align::Center, Align::Start);
 }
 
 void PinPad::set_prompt(const std::string &text) { prompt_->set_text(text); }
 
-void PinPad::clear() {
+void PinPad::clear(const std::string &hint) {
     entered_.clear();
-    hint_->set_text("");
-    hint_->set_color(theme::kTextMuted);
+    hint_->set_text(hint);
+    hint_->set_color(theme::kTextSecondary);
 }
 
 void PinPad::show_error(const std::string &text) {

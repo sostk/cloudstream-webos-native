@@ -115,6 +115,8 @@ a timeline.
 - Backdrops from TMDB for every film and series it can tell for sure (same rule as the details), before the plugin's own, on the
   title page and Home's featured title. The plugin's shows when TMDB has none, is off in Settings, or takes over 1.5 s. The pictures share the
   kit's fixed limits (48 MB decoded, 64 MB textures); one page measured 199 MB against 195 MB without. Checked on the PC; in 0.10.17.
+- The PIN page fills the screen (248x176 keys, was 150x92) and is used for choosing a profile as well as setting, changing and removing
+  a PIN or deleting a locked profile, which had a small text field. A new PIN is entered twice. Checked on the PC; in 0.10.18.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu

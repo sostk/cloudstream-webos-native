@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The PIN entry (docs/design/redesign): a prompt, four dots that fill as digits are entered, and a keypad
-// with a delete and a close key. The fourth digit submits. Nothing entered is logged or
+// The PIN entry, over the whole screen: at the left a prompt and four dots that fill as digits are entered,
+// at the right a large keypad with a delete and a close key. The fourth digit submits. Nothing entered is logged or
 // shown in clear.
 #pragma once
 
@@ -12,13 +12,13 @@
 
 namespace csweb::ui {
 
-class PinPad : public wnk::ui::Column {
+class PinPad : public wnk::ui::Row {
  public:
     using Submit = std::function<void(wnk::ui::Ui &, const std::string &pin)>;
     explicit PinPad(Submit on_submit);
     wnk::ui::ClickHandler on_close;  // the close key
     void set_prompt(const std::string &text);
-    void clear();
+    void clear(const std::string &hint = {});
     void show_error(const std::string &text);  // replaces the hint, empties the dots
     wnk::ui::View *first_key() const { return first_; }
 

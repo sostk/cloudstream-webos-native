@@ -19,26 +19,6 @@ using namespace wnk::ui;
 namespace {
 constexpr float kTileGap = 40;
 constexpr const char *kCat = "csweb";
-
-void prompt_pin(Ui &ui, const std::string &title, const std::string &message,
-                std::function<void(Ui &, const std::string &)> done) {
-    auto d = std::make_unique<GlassDialog>(title, message);
-    Dialog *dlg = d.get();
-    auto &field = d->body().add<TextField>("4 digits");
-    style_field(field);
-    field.set_password(true).set_max_length(4);
-    field.set_width(Dim::fixed(GlassDialog::kContentWidth));
-    field.name = "profiles.pin";
-    TextField *f = &field;
-    field.set_on_submit([done, dlg](Ui &u, const std::string &pin) {
-        dlg->dismiss(u);
-        done(u, pin);
-    });
-    d->add_button("Cancel");
-    d->add_button("OK", [done, f](Ui &u) { done(u, f->text()); }).name = "profiles.pin.ok";
-    ui.show_dialog(std::move(d));
-    ui.focus(f);
-}
 }  // namespace
 
 void ask_profile_name(Ui &ui, const std::string &title, const std::string &current,
@@ -85,28 +65,11 @@ void choose_profile_colour(Ui &ui, app::Services &s, int key_index, std::functio
     if (current) ui.focus(current);
 }
 
-void unlock_profile(Ui &ui, app::Services &s, int key_index, std::function<void(Ui &)> then) {
-    const profiles::Profile *p = s.profiles.find(key_index);
-    if (p == nullptr) return;
-    if (!p->locked()) {
-        then(ui);
-        return;
-    }
-    const std::string name = p->name;
-    prompt_pin(ui, "Enter the PIN for " + name, "", [&s, key_index, then, name](Ui &u, const std::string &pin) {
-        if (!s.profiles.check_pin(key_index, pin)) {
-            u.toast("Wrong PIN for " + name + ".");  // the PIN itself is never logged or shown
-            return;
-        }
-        then(u);
-    });
-}
-
 ProfilesScreen::ProfilesScreen(app::Services &s, bool startup, std::function<void(Ui &)> on_chosen)
     : Screen("Profiles"), s_(s), startup_(startup), on_chosen_(std::move(on_chosen)) {
     name = "profiles";
     set_background(theme::kBackground);
-    add<CloudHills>();
+    hills_ = &add<CloudHills>();
     auto &col = add<Column>(30);
     col.set_width(Dim::fill()).set_height(Dim::fill());
     col.set_padding({theme::kSafeX, 96, theme::kSafeX, 0});
@@ -121,22 +84,6 @@ ProfilesScreen::ProfilesScreen(app::Services &s, bool startup, std::function<voi
     tiles_->set_align(Align::Center, Align::Start);
     tiles_->set_padding({0, 16, 0, 0});
     tiles_->set_focus_scope();
-    pin_ = &col.add<PinPad>([this](Ui &ui, const std::string &pin) {
-        const int key = pin_for_;
-        if (!s_.profiles.check_pin(key, pin)) {
-            pin_->show_error("Wrong PIN. Try again.");  // the PIN itself is never logged or shown
-            return;
-        }
-        close_pin(ui);
-        auto chosen = on_chosen_;
-        const bool startup = startup_;
-        s_.router->switch_profile(ui, key);  // pops this screen
-        if (startup && chosen) chosen(ui);
-    });
-    pin_->on_close = [this](Ui &ui) { close_pin(ui); };
-    pin_->set_align(Align::Center, Align::Start);
-    pin_->set_visible(false);
-
     manage_ = &col.add<PillButton>("Manage profiles", "edit", PillButton::Style::Glass, [this](Ui &ui) {
         managing_ = !managing_;
         close_pin(ui);
@@ -145,6 +92,12 @@ ProfilesScreen::ProfilesScreen(app::Services &s, bool startup, std::function<voi
     }, theme::kPillH);
     manage_->set_align(Align::Center, Align::Start);
     manage_->name = "profiles.manage";
+    pin_ = &add<PinPad>([this](Ui &ui, const std::string &pin) {
+        const PinDone done = pin_done_;  // may be replaced while it runs
+        if (done) done(ui, pin);
+    });
+    pin_->on_close = [this](Ui &ui) { close_pin(ui); };
+    pin_->set_visible(false);
     rebuild();
 }
 
@@ -214,29 +167,56 @@ void ProfilesScreen::add_profile(Ui &ui) {
 void ProfilesScreen::choose(Ui &ui, int key_index) {
     const profiles::Profile *p = s_.profiles.find(key_index);
     if (p == nullptr) return;
-    if (p->locked()) {
-        open_pin(ui, key_index);
-        return;
-    }
-    auto chosen = on_chosen_;
-    const bool startup = startup_;
-    s_.router->switch_profile(ui, key_index);  // pops this screen
-    if (startup && chosen) chosen(ui);
+    unlock(ui, key_index, [this, key_index](Ui &u) {
+        auto chosen = on_chosen_;
+        const bool startup = startup_;
+        close_pin(u);
+        s_.router->switch_profile(u, key_index);  // pops this screen
+        if (startup && chosen) chosen(u);
+    });
 }
 
-void ProfilesScreen::open_pin(Ui &ui, int key_index) {
-    const profiles::Profile *p = s_.profiles.find(key_index);
-    if (p == nullptr) return;
+void ProfilesScreen::open_pin(Ui &ui, int key_index, const std::string &prompt, const std::string &hint, PinDone done) {
     pin_for_ = key_index;
-    pin_->clear();
-    pin_->set_prompt("Enter the PIN for " + p->name);
+    pin_done_ = std::move(done);
+    pin_->clear(hint);
+    pin_->set_prompt(prompt);
     show_tiles(false);
     pin_->set_visible(true);
     if (pin_->first_key()) ui.focus(pin_->first_key());
 }
 
+void ProfilesScreen::unlock(Ui &ui, int key_index, std::function<void(Ui &)> then) {
+    const profiles::Profile *p = s_.profiles.find(key_index);
+    if (p == nullptr) return;
+    if (!p->locked()) return then(ui);
+    open_pin(ui, key_index, "Enter the PIN for " + p->name, "", [this, key_index, then = std::move(then)](Ui &u, const std::string &pin) {
+        // The PIN itself is never logged or shown.
+        if (s_.profiles.check_pin(key_index, pin)) then(u);
+        else pin_->show_error("Wrong PIN. Try again.");
+    });
+}
+
+// Twice: the fourth digit submits, so a slip could not be taken back.
+void ProfilesScreen::set_new_pin(Ui &ui, int key_index) {
+    open_pin(ui, key_index, "Choose a new PIN", "Four digits, asked when this profile is chosen.", [this, key_index](Ui &u, const std::string &first) {
+        open_pin(u, key_index, "Enter the new PIN again", "", [this, key_index, first](Ui &v, const std::string &pin) {
+            if (pin != first) {
+                set_new_pin(v, key_index);
+                pin_->show_error("The two PINs were different. Try again.");
+                return;
+            }
+            if (!s_.profiles.set_pin(key_index, pin)) return pin_->show_error("The PIN could not be set.");
+            save();
+            rebuild();
+            close_pin(v);
+            v.toast("PIN set.");
+        });
+    });
+}
+
 void ProfilesScreen::show_tiles(bool on) {
-    for (View *v : {static_cast<View *>(title_), static_cast<View *>(hint_), static_cast<View *>(tiles_), static_cast<View *>(manage_)})
+    for (View *v : {static_cast<View *>(title_), static_cast<View *>(hint_), static_cast<View *>(tiles_), static_cast<View *>(manage_), hills_})
         v->set_visible(on);
 }
 
@@ -244,6 +224,7 @@ void ProfilesScreen::close_pin(Ui &ui) {
     if (pin_for_ < 0) return;
     const int key = pin_for_;
     pin_for_ = -1;
+    pin_done_ = {};
     pin_->clear();
     pin_->set_visible(false);
     show_tiles(true);
@@ -277,31 +258,22 @@ void ProfilesScreen::edit(Ui &ui, int key_index) {
     }, "colour");
     // Changing or removing a PIN asks for the current one first.
     add(p->locked() ? "Change PIN" : "Set a PIN", "lock", [this, key_index](Ui &u) {
-        unlock_profile(u, s_, key_index, [this, key_index](Ui &v) {
-            ask_pin(v, "New PIN", [this, key_index](Ui &w, const std::string &pin) {
-                if (!s_.profiles.set_pin(key_index, pin)) {
-                    w.toast("A PIN is four digits.");
-                    return;
-                }
-                save();
-                rebuild();
-                w.toast("PIN set.");
-            });
-        });
+        unlock(u, key_index, [this, key_index](Ui &v) { set_new_pin(v, key_index); });
     }, "pin");
     if (p->locked()) {
         add("Remove PIN", "", [this, key_index](Ui &u) {
-            unlock_profile(u, s_, key_index, [this, key_index](Ui &v) {
+            unlock(u, key_index, [this, key_index](Ui &v) {
                 s_.profiles.set_pin(key_index, "");
                 save();
                 rebuild();
+                close_pin(v);
                 v.toast("PIN removed.");
             });
         }, "unpin");
     }
     if (key_index != 0) {
         add("Delete profile", "trash", [this, key_index](Ui &u) {
-            unlock_profile(u, s_, key_index, [this, key_index](Ui &v) {
+            unlock(u, key_index, [this, key_index](Ui &v) {
                 const bool was_current = s_.profiles.selected() == key_index;
                 if (was_current) s_.router->switch_profile(v, 0, false);  // stay here
                 s_.profiles.remove(key_index);
@@ -310,17 +282,13 @@ void ProfilesScreen::edit(Ui &ui, int key_index) {
                 s_.library->erase_profile(key_index);
                 WNK_LOGI(kCat, "profiles: deleted %d", key_index);
                 rebuild();
+                close_pin(v);
                 if (first_) v.focus(first_);
             });
         }, "delete");
     }
     d->add_button("Close");
     ui.show_dialog(std::move(d));
-}
-
-
-void ProfilesScreen::ask_pin(Ui &ui, const std::string &title, std::function<void(Ui &, const std::string &)> done) {
-    prompt_pin(ui, title, "Four digits, asked when this profile is chosen.", std::move(done));
 }
 
 }  // namespace csweb::ui
