@@ -152,8 +152,8 @@ removes the staging folder.
 ## Not done / open
 
 - A real 32-bit TV still needs a tester; the C1 covered the armv7 path on its 64-bit kernel, and the owner's VM with
-  an older webOS (version not recorded) chose and downloaded `runtime-armv7` (0.11.0, 2026-12-17). Whether plugins
-  loaded and video played in the VM is not recorded.
+  an older webOS (version not recorded) chose and downloaded `runtime-armv7` (0.11.0, 2026-12-17). Plugins
+  loaded and video played there, as reported by the owner.
 - aarch64: give the plugin compiler the boot class path, as on armv7 (the `dex2oat` failures above),
   then measure plugin load times on the TV.
 
