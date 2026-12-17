@@ -364,10 +364,12 @@ if (WNK_WEBOS)
 endif ()
 
 # Lightwebview's lwv-host (MIT, github.com/sostk/Lightwebview): the engine behind android.webkit.WebView
-# (runtime/android-compat). Experimental: built by tools/build-webview-host.sh into build/webview/.
+# (runtime/android-compat). Built by tools/build-webview-host.sh into build/webview/.
 set(_csweb_glibc_runtimes)
 if (WNK_WEBOS AND EXISTS "${_csweb_root}/build/webview/lwv-host")
     list(APPEND _csweb_glibc_runtimes "${_csweb_root}/build/webview")
+elseif (WNK_WEBOS)
+    message(WARNING "CSWeb TV: build/webview/lwv-host missing (tools/build-webview-host.sh); plugins that need a WebView will not work")
 endif ()
 
 wnk_add_webos_package(

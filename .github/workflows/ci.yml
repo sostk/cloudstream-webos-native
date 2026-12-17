@@ -186,6 +186,15 @@ jobs:
       - name: Build TorrServer (torrent and magnet links)
         run: test -f build/torrserver/torrserver-arm64 || tools/retry-transient.sh tools/build-torrserver.sh
 
+      - name: Cache the web engine (Lightwebview)
+        uses: actions/cache@v4
+        with:
+          path: build/webview
+          key: webview-${{ hashFiles('tools/build-webview-host.sh', '.github/actions/webos-ndk/action.yml') }}
+
+      - name: Build the web engine (plugins that need a WebView)
+        run: test -x build/webview/lwv-host || tools/retry-transient.sh tools/build-webview-host.sh "$WEBOS_NDK"
+
       - name: Cache the bundled FFmpeg
         uses: actions/cache@v4
         with:
@@ -395,6 +404,15 @@ jobs:
       - name: Build TorrServer (torrent and magnet links)
         run: test -f build/torrserver/torrserver-arm64 || tools/retry-transient.sh tools/build-torrserver.sh
 
+      - name: Cache the web engine (Lightwebview)
+        uses: actions/cache@v4
+        with:
+          path: build/webview
+          key: webview-${{ hashFiles('tools/build-webview-host.sh', '.github/actions/webos-ndk/action.yml') }}
+
+      - name: Build the web engine (plugins that need a WebView)
+        run: test -x build/webview/lwv-host || tools/retry-transient.sh tools/build-webview-host.sh "$WEBOS_NDK"
+
       - name: Cache the bundled FFmpeg
         uses: actions/cache@v4
         with:
@@ -487,6 +505,15 @@ jobs:
 
       - name: Build TorrServer (torrent and magnet links)
         run: test -f build/torrserver/torrserver-armv7 || tools/retry-transient.sh tools/build-torrserver.sh
+
+      - name: Cache the web engine (Lightwebview)
+        uses: actions/cache@v4
+        with:
+          path: build/webview
+          key: webview-${{ hashFiles('tools/build-webview-host.sh', '.github/actions/webos-ndk/action.yml') }}
+
+      - name: Build the web engine (plugins that need a WebView)
+        run: test -x build/webview/lwv-host || tools/retry-transient.sh tools/build-webview-host.sh "$WEBOS_NDK"
 
       - name: Cache the bundled FFmpeg
         uses: actions/cache@v4
