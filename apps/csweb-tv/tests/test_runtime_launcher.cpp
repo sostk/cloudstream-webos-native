@@ -112,6 +112,12 @@ TEST("the_web_engine_is_the_packages_own_wherever_the_runtime_is") {
     CHECK(option != plan.spec.args.end());
     CHECK(option < std::find(plan.spec.args.begin(), plan.spec.args.end(), "-cp"));  // a VM option, not the loader's
     CHECK(!has_option(csweb::runtime::plan_runtime_launch(f.installed, f.tmp, f.data)));
+    // Where it keeps sites' files, when the app gives it a place.
+    const auto cache_option = [](const csweb::runtime::LaunchPlan &p) {
+        return std::count(p.spec.args.begin(), p.spec.args.end(), "-Dcsweb.webview.cache=/kept");
+    };
+    CHECK_EQ(cache_option(plan), 0);
+    CHECK_EQ(cache_option(csweb::runtime::plan_runtime_launch(f.installed, f.tmp, f.data, 256, host, "/kept")), 1);
 }
 
 TEST("an_aarch64_runtime_gets_neither") {

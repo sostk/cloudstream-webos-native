@@ -23,8 +23,10 @@ struct LaunchPlan {
 // `runtime_dir`: the installed runtime (…/runtime-aarch64). `tmp_dir`: the app's tmpfs directory
 // (ctx.runtime_dir()). `data_dir`: plugin data (SharedPreferences of plugins). The service is started
 // with --serve; stderr goes to <tmp_dir>/runtime.log. `webview_host`: Lightwebview's lwv-host in the app's
-// package; without it plugins' WebViews are unsupported.
+// package; without it plugins' WebViews are unsupported. `webview_cache`: where it keeps sites' files between
+// pages (made when first needed); empty: nowhere.
 LaunchPlan plan_runtime_launch(const std::string &runtime_dir, const std::string &tmp_dir,
-                               const std::string &data_dir, int heap_mb = 256, const std::string &webview_host = {});
+                               const std::string &data_dir, int heap_mb = 256, const std::string &webview_host = {},
+                               const std::string &webview_cache = {});
 
 }  // namespace csweb::runtime

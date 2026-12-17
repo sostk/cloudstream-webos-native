@@ -54,7 +54,7 @@ Aot prepare_aot(const std::string &installed, const std::string &tmp) {
 }  // namespace
 
 LaunchPlan plan_runtime_launch(const std::string &runtime_dir, const std::string &tmp_dir, const std::string &data_dir,
-                               int heap_mb, const std::string &webview_host) {
+                               int heap_mb, const std::string &webview_host, const std::string &webview_cache) {
     LaunchPlan plan;
     std::string loader;
     // The runtime's loader says what it is: aarch64 (main package), armv7 (legacy package; musl calls
@@ -97,7 +97,10 @@ LaunchPlan plan_runtime_launch(const std::string &runtime_dir, const std::string
     }
     s.args.insert(s.args.end(), aot.options.begin(), aot.options.end());
     // Lightwebview: android.webkit.WebView runs each page in a process of its own.
-    if (!webview_host.empty() && access(webview_host.c_str(), X_OK) == 0) s.args.push_back("-Dcsweb.webview.host=" + webview_host);
+    if (!webview_host.empty() && access(webview_host.c_str(), X_OK) == 0) {
+        s.args.push_back("-Dcsweb.webview.host=" + webview_host);
+        if (!webview_cache.empty()) s.args.push_back("-Dcsweb.webview.cache=" + webview_cache);
+    }
     for (std::string a : {"-Djavax.net.ssl.trustStore=" + rt + "/trust/cacerts",
                           "-Djava.library.path=" + rt + "/usr/lib/java/dex/art/natives", std::string("-cp"),
                           rt + "/csweb/csweb-host.dex:" + rt + "/csweb/cloudstream.jar", std::string("org.csweb.loader.Main"),

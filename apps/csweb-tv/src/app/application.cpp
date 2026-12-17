@@ -140,8 +140,10 @@ void Application::on_start(wnk::app::Context &ctx) {
              need_setup ? "to download" : rt_dir->c_str(), tmp.c_str());
     auto &dispatcher = ctx.dispatcher();
     runtime_ = std::make_unique<runtime::RuntimeClient>(
-        [rt_dir, tmp, data_dir, webview = app_dir + "/webview/lwv-host"](core::ChildSpec *spec, std::string *error) {
-            runtime::LaunchPlan plan = runtime::plan_runtime_launch(*rt_dir, tmp, data_dir, 256, webview);
+        // The web engine's cache is on the TV's storage: tmp is memory.
+        [rt_dir, tmp, data_dir, webview = app_dir + "/webview/lwv-host",
+         webview_cache = (wnk::platform::kIsWebOS ? app_dir + "/.wnk-state" : tmp) + "/webview-cache"](core::ChildSpec *spec, std::string *error) {
+            runtime::LaunchPlan plan = runtime::plan_runtime_launch(*rt_dir, tmp, data_dir, 256, webview, webview_cache);
             if (!plan.ok) {
                 *error = plan.error;
                 return false;
