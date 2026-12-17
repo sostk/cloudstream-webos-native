@@ -712,7 +712,9 @@ public final class Main {
     }
 
     static boolean operation(MainAPI api, String op, Map<String, String> p) {
-        try (org.csweb.compat.SiteChecks.Operation o = org.csweb.compat.SiteChecks.begin(String.valueOf(api.getName()))) {
+        String rid = REQUEST.get();
+        try (org.csweb.compat.SiteChecks.Operation o = org.csweb.compat.SiteChecks.begin(String.valueOf(api.getName()),
+                () -> emitFor(rid, event("site_check", "message", org.csweb.compat.SiteChecks.MESSAGE)))) {
             boolean ok = run(api, op, p);
             // The last error is the one the app shows.
             if (!ok && o.checked()) {

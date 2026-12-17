@@ -874,27 +874,32 @@ public final class CompatTest {
     }
 
     static void siteChecks() {
-        try (org.csweb.compat.SiteChecks.Operation o = org.csweb.compat.SiteChecks.begin("A")) {
+        java.util.concurrent.atomic.AtomicInteger told = new java.util.concurrent.atomic.AtomicInteger();
+        try (org.csweb.compat.SiteChecks.Operation o = org.csweb.compat.SiteChecks.begin("A", told::incrementAndGet)) {
             org.csweb.compat.SiteChecks.requested("https://a.example/cdn-cgi/challenge-platform/scripts/jsd/main.js");
             org.csweb.compat.SiteChecks.requested("https://a.example/page?next=https://challenges.cloudflare.com/x");
             org.csweb.compat.SiteChecks.requested("not a url");
             org.csweb.compat.SiteChecks.answered(null);
             eq("ordinary pages are no check", false, o.checked());
-            try (org.csweb.compat.SiteChecks.Operation same = org.csweb.compat.SiteChecks.begin("A")) {
+            eq("nothing to tell yet", 0, told.get());
+            try (org.csweb.compat.SiteChecks.Operation same = org.csweb.compat.SiteChecks.begin("A", told::incrementAndGet)) {
                 org.csweb.compat.SiteChecks.requested("https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit");
                 eq("a check counts for one provider's operations", true, o.checked() && same.checked());
+                eq("each operation is told", 2, told.get());
+                org.csweb.compat.SiteChecks.answered("challenge");
+                eq("and told once", 2, told.get());
             }
         }
-        try (org.csweb.compat.SiteChecks.Operation o = org.csweb.compat.SiteChecks.begin("A")) {
+        try (org.csweb.compat.SiteChecks.Operation o = org.csweb.compat.SiteChecks.begin("A", told::incrementAndGet)) {
             eq("the next operation starts anew", false, o.checked());
-            try (org.csweb.compat.SiteChecks.Operation other = org.csweb.compat.SiteChecks.begin("B")) {
+            try (org.csweb.compat.SiteChecks.Operation other = org.csweb.compat.SiteChecks.begin("B", told::incrementAndGet)) {
                 org.csweb.compat.SiteChecks.answered("challenge");
                 eq("no guess between providers", false, o.checked() || other.checked());
             }
             org.csweb.compat.SiteChecks.requested("https://a.example/cdn-cgi/challenge-platform/h/g/orchestrate/chl_page/v1?ray=1");
             eq("the check's page", true, o.checked());
         }
-        try (org.csweb.compat.SiteChecks.Operation o = org.csweb.compat.SiteChecks.begin("A")) {
+        try (org.csweb.compat.SiteChecks.Operation o = org.csweb.compat.SiteChecks.begin("A", told::incrementAndGet)) {
             org.csweb.compat.SiteChecks.answered("challenge");
             eq("an answer that is a check", true, o.checked());
         }

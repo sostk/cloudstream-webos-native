@@ -22,10 +22,12 @@ public final class SiteChecks {
     /** A running operation of a provider; close it when it ends. */
     public static final class Operation implements AutoCloseable {
         private final String provider;
+        private final Runnable onCheck;
         private boolean checked;
 
-        private Operation(String provider) {
+        private Operation(String provider, Runnable onCheck) {
             this.provider = provider;
+            this.onCheck = onCheck;
             synchronized (RUNNING) {
                 RUNNING.add(this);
             }
@@ -45,8 +47,9 @@ public final class SiteChecks {
         }
     }
 
-    public static Operation begin(String provider) {
-        return new Operation(provider);
+    /** onCheck runs once, when the first check is seen, on the thread that saw it. */
+    public static Operation begin(String provider, Runnable onCheck) {
+        return new Operation(provider, onCheck);
     }
 
     /** A request of a WebView's page: the check's own pages and scripts tell. */
@@ -72,11 +75,16 @@ public final class SiteChecks {
     }
 
     private static void seen() {
+        List<Operation> first = new ArrayList<>();
         synchronized (RUNNING) {
             for (Operation o : RUNNING) {
                 if (!o.provider.equals(RUNNING.get(0).provider)) return;
             }
-            for (Operation o : RUNNING) o.checked = true;
+            for (Operation o : RUNNING) {
+                if (!o.checked) first.add(o);
+                o.checked = true;
+            }
         }
+        for (Operation o : first) o.onCheck.run();
     }
 }
