@@ -132,7 +132,12 @@ Unmodified plugins on the LG C1, DNS over HTTPS on:
 - 0.11.6 (2026-12-18): a live page and the player share one link search (runtime/link_search). DaddyLive: Play pressed with the search
   running had 7 links at once and played about 6 s after Skip loading; all 9 after 98 s.
 - A Cloudflare check that needs a real browser is not passed; the app says so.
-- Slim and legacy packages with the engine: built and checked by CI, not run on a TV.
+- Slim and legacy packages with the engine: built and checked by CI. The legacy one is not run on a TV.
+- Slim 1.0.0 from the release, over 0.11.6 on the LG C1 (2026-12-18): it downloaded runtime-aarch64 (75 MB) in 21 s and kept the
+  profile, history and six plugins; Home in 45 s. CloudStream's official repository added with a cloudstreamrepo:// link, Internet
+  Archive installed (loaded in 0.1 s); a Big Buck Bunny clip played at once. The 4K 60 fps film paused every few seconds: it needs
+  about 1.0 MB/s and archive.org gave the TV 0.97 MB/s (the PC 2.1); about 30 % of frames were dropped. Found: opening a repository
+  leaves the focus on the side menu; the Internet Archive's descriptions show their HTML tags.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
