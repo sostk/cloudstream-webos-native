@@ -6,6 +6,17 @@ CSWeb TV combines a C++ television interface with a bundled Android Runtime (ART
 providers, search results, metadata and playable links; the native app handles navigation, storage and
 playback. No companion computer or remote execution server is required.
 
+![Home: a film to resume, and Continue watching](docs/screenshots/home.jpg)
+
+| | |
+| --- | --- |
+| ![Search results grouped by source](docs/screenshots/search.jpg) | ![A title's page](docs/screenshots/title.jpg) |
+| ![The library](docs/screenshots/library.jpg) | ![CloudStream's official extension repository](docs/screenshots/extensions.jpg) |
+
+<sub>The app at 1.0.0 on a PC, with the unmodified extensions of CloudStream's
+[official repository](https://github.com/recloudstream/extensions). Films: Big Buck Bunny, Sintel and Cosmos Laundromat,
+© [Blender Foundation](https://studio.blender.org/films/), CC BY.</sub>
+
 The app ships **no content, extensions or extension repositories**. Add repositories yourself in
 **Settings → Extensions**. This is a community project, independent of LG and CloudStream.
 
@@ -28,12 +39,16 @@ Please [report both successful and unsuccessful device tests](https://github.com
 
 ## Features
 
-- Remote-control interface with Home, Search, Library and Settings.
+- A dark interface made for the remote: large artwork and text, and a side menu with Home, Search, Library,
+  Extensions and Settings.
+- Continue watching on Home, and a source picker with the sources you pin first.
+- Live streams list their links on their page; playback starts with those already found.
+- Backdrops, missing details and cast photos from TMDB (can be turned off).
 - Extension repository management, plugin installation, updates, removal and supported settings dialogs.
 - Provider home pages, search, details, episodes and stream-link extraction.
 - Native playback with source selection, subtitles, audio tracks, resume and next-episode support.
 - Torrent and magnet links, streamed through a bundled TorrServer as CloudStream does.
-- Local profiles, bookmarks, watch history and preferences.
+- Local profiles with optional PINs, bookmarks, watch history and preferences.
 - Web pages that extensions open in Android's WebView, through [Lightwebview](https://github.com/sostk/Lightwebview).
 
 Not every CloudStream feature is available. Known limits include sites behind a Cloudflare check that
@@ -77,13 +92,15 @@ are not permanent storage. See the [app layout](apps/csweb-tv/README.md).
 | Package | App ID | Plugin runtime | Intended use |
 | --- | --- | --- | --- |
 | Main | `org.csweb.tv` | AArch64 ART | TVs with a 64-bit kernel and firmware providing `libcurl.so.4` |
+| Slim | `org.csweb.tv` | Downloaded on the first start (about 75 MB), for the TV's kernel | Any TV, with a smaller install; see [how it works](docs/runtime/download.md) |
 | Legacy (experimental) | `org.csweb.tv.legacy` | ARMv7 ART, bundled curl/mbedTLS | Older TVs with a 32-bit kernel or missing main-package HTTP transport |
 
 A kernel reporting `armv7l` cannot execute the main package's AArch64 runtime. webOS version and
 the panel's resolution alone do not identify the kernel architecture. The main package expects
 firmware libcurl normally available on webOS 5.3.1 and later; firmware variation still matters.
 
-The packages use different app IDs and can coexist, with separate settings and logs.
+Main and slim are the same app and replace each other. Legacy has its own app ID and can be installed beside them,
+with separate settings and logs.
 Legacy support is opt-in and does not change the main build. See
 [legacy build requirements and troubleshooting](docs/legacy-build.md).
 Legacy runtime fixes under review are tracked separately in
