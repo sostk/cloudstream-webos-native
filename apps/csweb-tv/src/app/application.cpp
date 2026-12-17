@@ -140,8 +140,8 @@ void Application::on_start(wnk::app::Context &ctx) {
              need_setup ? "to download" : rt_dir->c_str(), tmp.c_str());
     auto &dispatcher = ctx.dispatcher();
     runtime_ = std::make_unique<runtime::RuntimeClient>(
-        [rt_dir, tmp, data_dir](core::ChildSpec *spec, std::string *error) {
-            runtime::LaunchPlan plan = runtime::plan_runtime_launch(*rt_dir, tmp, data_dir);
+        [rt_dir, tmp, data_dir, webview = app_dir + "/webview/lwv-host"](core::ChildSpec *spec, std::string *error) {
+            runtime::LaunchPlan plan = runtime::plan_runtime_launch(*rt_dir, tmp, data_dir, 256, webview);
             if (!plan.ok) {
                 *error = plan.error;
                 return false;

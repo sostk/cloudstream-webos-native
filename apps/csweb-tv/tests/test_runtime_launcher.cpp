@@ -97,6 +97,23 @@ TEST("an_armv7_runtime_gets_the_interpreter_and_the_compiler_bootclasspath") {
     CHECK(plan.aot_status.find("compiler bootclasspath inherited") != std::string::npos);
 }
 
+TEST("the_web_engine_is_the_packages_own_wherever_the_runtime_is") {
+    Fixture f;
+    const std::string host = (f.root / "package-webview").string();
+    const auto has_option = [](const csweb::runtime::LaunchPlan &plan) {
+        return std::any_of(plan.spec.args.begin(), plan.spec.args.end(),
+                           [](const std::string &a) { return a.rfind("-Dcsweb.webview.host=", 0) == 0; });
+    };
+    CHECK(!has_option(csweb::runtime::plan_runtime_launch(f.installed, f.tmp, f.data, 256, host)));  // not packaged
+    std::ofstream(host) << "x";
+    std::filesystem::permissions(host, std::filesystem::perms::owner_all);
+    const auto plan = csweb::runtime::plan_runtime_launch(f.installed, f.tmp, f.data, 256, host);
+    const auto option = std::find(plan.spec.args.begin(), plan.spec.args.end(), "-Dcsweb.webview.host=" + host);
+    CHECK(option != plan.spec.args.end());
+    CHECK(option < std::find(plan.spec.args.begin(), plan.spec.args.end(), "-cp"));  // a VM option, not the loader's
+    CHECK(!has_option(csweb::runtime::plan_runtime_launch(f.installed, f.tmp, f.data)));
+}
+
 TEST("an_aarch64_runtime_gets_neither") {
     Fixture f("ld-musl-aarch64.so.1");
     f.metadata(f.tmp + "/rt");
