@@ -31,6 +31,7 @@ inline constexpr const char *kSearchTypes = "search_pref_tags";
 inline constexpr const char *kSearchSuggestions = "search_suggestions_enabled";  // on by default
 inline constexpr const char *kHomeTypes = "home_pref_homepage";
 inline constexpr const char *kPinnedProviders = "user_pinned_providers";  // DataStoreHelper.pinnedProviders, oldest first
+inline constexpr const char *kSiteChecks = "csweb_site_checks";  // provider: the operation a site's check stopped last
 inline constexpr const char *kQualityPref = "quality_pref_key";
 inline constexpr const char *kAutoplayNext = "autoplay_next_key";
 inline constexpr const char *kSeekOn = "android_tv_interface_on_seek_key";
@@ -96,6 +97,10 @@ std::vector<runtime::Provider> home_providers(const std::vector<runtime::Provide
                                               const std::vector<std::string> &pinned = {});
 std::vector<std::string> pinned_providers(const SettingsStore &s);
 void toggle_pinned(SettingsStore &s, const std::string &provider);
+// Providers last stopped by a site's check for a person, marked in the source chooser. The mark goes when the
+// same operation succeeds: a site may show its lists to anyone and ask only at a title.
+void note_site_check(SettingsStore &s, const std::string &provider, const std::string &op, bool blocked);
+bool needs_site_check(const SettingsStore &s, const std::string &provider);
 
 // A string set setting (JSON array of strings); `def` when unset or not an array.
 std::set<std::string> get_set(const SettingsStore &s, const std::string &key, const std::set<std::string> &def);

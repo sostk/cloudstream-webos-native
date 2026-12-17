@@ -178,3 +178,16 @@ TEST("pinned_providers_lead_the_home_list") {
     toggle_pinned(s, "live");
     CHECK(pinned_providers(s) == (std::vector<std::string>{"b", "x", "nohome"}));
 }
+
+TEST("a_sites_check_marks_its_source_until_the_same_operation_succeeds") {
+    wnk::async::WorkerPool pool(1);
+    SettingsStore s(nullptr, pool);
+    CHECK(!needs_site_check(s, "A"));
+    note_site_check(s, "A", "details", true);
+    CHECK(needs_site_check(s, "A"));
+    CHECK(!needs_site_check(s, "B"));
+    note_site_check(s, "A", "mainpage", false);  // the lists were never the trouble
+    CHECK(needs_site_check(s, "A"));
+    note_site_check(s, "A", "details", false);
+    CHECK(!needs_site_check(s, "A"));
+}

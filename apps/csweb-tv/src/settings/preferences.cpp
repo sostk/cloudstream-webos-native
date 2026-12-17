@@ -267,6 +267,25 @@ void toggle_pinned(SettingsStore &s, const std::string &provider) {
     s.set(kPinnedProviders, v);
 }
 
+void note_site_check(SettingsStore &s, const std::string &provider, const std::string &op, bool blocked) {
+    nlohmann::json j = s.get(kSiteChecks);
+    if (!j.is_object()) j = nlohmann::json::object();
+    const auto it = j.find(provider);
+    if (blocked) {
+        if (it != j.end() && *it == op) return;
+        j[provider] = op;
+    } else {
+        if (it == j.end() || *it != op) return;
+        j.erase(it);
+    }
+    s.set(kSiteChecks, j);
+}
+
+bool needs_site_check(const SettingsStore &s, const std::string &provider) {
+    const nlohmann::json j = s.get(kSiteChecks);
+    return j.is_object() && j.contains(provider);
+}
+
 const std::vector<DnsChoice> &dns_choices() {
     static const std::vector<DnsChoice> v = {{"None", 0},   {"Google", 1}, {"Cloudflare", 2}, {"AdGuard", 4},
                                              {"DNS.WATCH", 5}, {"Quad9", 6}, {"DNS.SB", 7}, {"Canadian Shield", 8}};

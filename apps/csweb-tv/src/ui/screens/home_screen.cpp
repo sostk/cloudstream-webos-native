@@ -1031,6 +1031,8 @@ void HomeScreen::open_provider_picker(Ui &ui) {
         const auto providers = settings::home_providers(valid, types, pinned);
         for (const auto &p : providers) {
             auto *row = add_row(p.name, "", p.name, p.name == provider_);
+            if (settings::needs_site_check(*s_.settings, p.name))
+                static_cast<PillButton *>(row->children().front().get())->set_suffix(" · Cloudflare check");
             const bool is_pinned = std::find(pinned.begin(), pinned.end(), p.name) != pinned.end();
             const std::string name = p.name;
             if (!is_pinned) jump->emplace(initial(name), row->children().front().get());
