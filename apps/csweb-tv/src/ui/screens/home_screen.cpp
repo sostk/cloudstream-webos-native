@@ -349,6 +349,7 @@ void HomeScreen::clear_page() {
     hero_seen_.clear();
     hero_set_ = false;
     failed_ = false;
+    site_check_.clear();
     fresh_ = page_done_ = kept_hero_ = false;
     kept_.reset();
     page_hero_.reset();
@@ -628,14 +629,17 @@ void HomeScreen::update(Ui &ui, float dt) {
     if (phase_ == Phase::Loading) {
         waited_ += std::min(dt, 0.1f);
         const std::string name = wanted_provider();
-        if (!fresh_ && waited_ > kSlowSeconds && (resume_hero_ || kept_hero_)) {
-            rows_loading_->set_text(name.empty() ? "Your plugins are taking a while to load…" : name + " is taking a while to load…");
-        } else if (!fresh_ && waited_ > kSlowSeconds && !state_->visible()) {
+        const bool slow = !fresh_ && (waited_ > kSlowSeconds || !site_check_.empty());
+        const std::string why = !site_check_.empty() ? site_check_
+                                : name.empty()       ? "Your plugins are taking a while to load…"
+                                                     : name + " is taking a while to load…";
+        if (slow && (resume_hero_ || kept_hero_)) {
+            rows_loading_->set_text(why);
+        } else if (slow && (!state_->visible() || state_text_->text() != why)) {
             rows_loading_->set_text("");
             hero_skeleton_->set_shapes({});
             // Nothing to choose from before the first plugin is in.
-            state_text(name.empty() ? "Your plugins are taking a while to load…" : name + " is taking a while to load…",
-                       s_.plugins->providers().empty() ? StateAction::None : StateAction::ChooseSource);
+            state_text(why, s_.plugins->providers().empty() ? StateAction::None : StateAction::ChooseSource);
         } else if (fresh_ && waited_ > kHeroWaitSeconds && !hero_asked_.url.empty()) {
             show_item_as_hero(hero_asked_);
         }
@@ -698,9 +702,11 @@ void HomeScreen::request_section(Ui &, int index) {
     auto id = std::make_shared<runtime::RuntimeClient::RequestId>(0);
     *id = s_.runtime->request(
         req,
-        [acc, empty](const nlohmann::json &e) {
+        core::guarded(life_.weak(), [this, acc, empty, provider](const nlohmann::json &e) {
             const std::string ev = e.value("event", "");
-            if (ev == "empty" || ev == "unsupported") {
+            if (ev == "site_check") {
+                if (provider == provider_) site_check_ = runtime::site_check_text(e, "You can wait, or choose another source.");
+            } else if (ev == "empty" || ev == "unsupported") {
                 *empty = true;
             } else if (ev == "section") {
                 List l;
@@ -711,7 +717,7 @@ void HomeScreen::request_section(Ui &, int index) {
                 if (acc->empty()) acc->emplace_back();
                 acc->back().items.push_back(runtime::parse_search_result(e));
             }
-        },
+        }),
         core::guarded(life_.weak(), [this, acc, empty, provider, index, id](bool ok, const std::string &error) {
             requests_.erase(std::remove(requests_.begin(), requests_.end(), *id), requests_.end());
             if (provider != provider_) return;
@@ -776,7 +782,8 @@ void HomeScreen::request_section(Ui &, int index) {
             if (requests_.empty() && pending_.empty() && !fresh_) {
                 Ui *u = this->ui();
                 const bool held = u != nullptr && u->has_focus_within(state_);
-                show_message(provider_ + (failed_ ? " could not be loaded. The site may be down or blocking the TV."
+                show_message(!site_check_.empty() ? provider_ + " could not be loaded: its site asks for a Cloudflare check, which the TV cannot complete."
+                                                  : provider_ + (failed_ ? " could not be loaded. The site may be down or blocking the TV."
                                                   : " returned nothing. Try again later or choose another source."),
                              StateAction::Retry);
                 if (held) u->focus(state_button_);

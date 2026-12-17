@@ -123,6 +123,7 @@ class HomeScreen : public MenuScreen {
     float waited_ = 0;        // seconds in this stage of loading
     bool resume_hero_ = false, keep_resume_ = true;
     bool used_ = false;       // a key was pressed here: the next visit is a new one
+    std::string site_check_;  // what to say while this source's site asks for a check
     bool failed_ = false;     // a section of this source ended in an error
     float hero_in_ = 0;       // 0..1, the featured title fading in
     runtime::SearchResult hero_asked_;  // whose details are on their way
