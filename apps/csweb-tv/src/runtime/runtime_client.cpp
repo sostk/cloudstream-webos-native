@@ -102,7 +102,7 @@ RuntimeClient::RequestId RuntimeClient::request(nlohmann::json req, EventHandler
     const RequestId id = next_id_++;
     const std::string key = "r" + std::to_string(id);
     req["id"] = key;
-    open_[key] = Open{std::move(on_event), std::move(on_done), {}};
+    open_[key] = Open{std::move(on_event), std::move(on_done), {}, req.value("provider", ""), req.value("op", "")};
     send(req);
     return id;
 }
@@ -145,10 +145,12 @@ void RuntimeClient::handle_line(const std::string &line) {
     if (event == "error") {
         it->second.last_error = j.value("message", j.value("type", std::string("error")));
     }
+    if (event == "site_check") it->second.site_check = true;
     if (event == "done") {
         Open done = std::move(it->second);
         open_.erase(it);
         const bool ok = j.value("ok", false);
+        if (on_site_check && !done.provider.empty() && (ok || done.site_check)) on_site_check(done.provider, done.op, !ok);
         if (done.on_done) done.on_done(ok, ok ? std::string() : (done.last_error.empty() ? "failed" : done.last_error));
         return;
     }

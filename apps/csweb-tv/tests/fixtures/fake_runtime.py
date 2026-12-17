@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # A stand-in for the runtime service (docs/runtime/service-protocol.md) for test_runtime_client:
 # prints ready, answers "search" with two results, "dialog" with a dialog it waits to have answered,
-# "crash" by exiting, anything else with an error.
+# "details" with a site's check, "crash" by exiting, anything else with an error.
 import json, sys
 
 print(json.dumps({"event": "ready", "protocol": 1}), flush=True)
@@ -13,6 +13,12 @@ for line in sys.stdin:
         for n in ("One", "Two"):
             print(json.dumps({"id": rid, "event": "result", "name": n, "url": "u/" + n}), flush=True)
         print(json.dumps({"event": "done", "id": rid, "ok": True}), flush=True)
+    elif op == "details":  # a site with a check; "open" gets past it some other way
+        print(json.dumps({"id": rid, "event": "site_check", "message": "This site asks"}), flush=True)
+        ok = req.get("url") == "open"
+        if not ok:
+            print(json.dumps({"id": rid, "event": "error", "type": "cloudflare_check", "message": "This site asks"}), flush=True)
+        print(json.dumps({"event": "done", "id": rid, "ok": ok}), flush=True)
     elif op == "dialog":
         waiting[7] = rid
         print(json.dumps({"id": rid, "event": "dialog", "dialog": 7, "title": "T"}), flush=True)

@@ -94,6 +94,24 @@ TEST("dialog_answer") {
     CHECK(ok);
 }
 
+TEST("a_sites_check_is_reported_at_once_and_at_the_end") {
+    Loop loop;
+    RuntimeClient c(fake_spec(), [&](std::function<void()> f) { loop.post(std::move(f)); });
+    std::vector<std::string> log;
+    c.on_site_check = [&](const std::string &p, const std::string &op, bool blocked) { log.push_back(p + " " + op + (blocked ? " blocked" : " ok")); };
+    c.start();
+    for (const char *url : {"shut", "open"}) {
+        bool done = false;
+        c.request({{"op", "details"}, {"provider", "P"}, {"url", url}}, [&](const nlohmann::json &e) { log.push_back(e.value("event", "")); },
+                  [&](bool, const std::string &) { done = true; });
+        REQUIRE(loop.pump_until([&] { return done; }));
+    }
+    bool done = false;
+    c.request({{"op", "nope"}, {"provider", "P"}}, {}, [&](bool, const std::string &) { done = true; });
+    REQUIRE(loop.pump_until([&] { return done; }));  // another failure says nothing about checks
+    CHECK(log == (std::vector<std::string>{"site_check", "error", "P details blocked", "site_check", "P details ok"}));
+}
+
 TEST("restart_after_exit") {
     Loop loop;
     RuntimeClient c(fake_spec(), [&](std::function<void()> f) { loop.post(std::move(f)); });

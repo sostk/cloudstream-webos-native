@@ -58,6 +58,9 @@ class RuntimeClient {
     // comes from); they still reach the request's own handler too.
     std::function<void(const nlohmann::json &)> on_dialog;
     std::function<void(const nlohmann::json &)> on_unrouted;     // events without a known id
+    // After each provider operation that was stopped by a site's check for a person (blocked: it saw one and
+    // failed, or the viewer gave up), and after each that succeeded.
+    std::function<void(const std::string &provider, const std::string &op, bool blocked)> on_site_check;
 
     // For tests: how many requests are open.
     size_t open_requests() const { return open_.size(); }
@@ -67,6 +70,8 @@ class RuntimeClient {
         EventHandler on_event;
         DoneHandler on_done;
         std::string last_error;
+        std::string provider, op;  // of a provider operation
+        bool site_check = false;   // a site asked for a check
     };
     void launch();
     void handle_line(const std::string &line);
