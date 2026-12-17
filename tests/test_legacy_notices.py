@@ -5,6 +5,7 @@ import importlib.util
 import json
 import pathlib
 import os
+import shutil
 import subprocess
 import tempfile
 import textwrap
@@ -152,6 +153,8 @@ class LegacyReleaseGateTest(unittest.TestCase):
                 root = pathlib.Path(directory)
                 output = root / "outputs"
                 output.write_text("")
+                (root / "tools").mkdir()
+                shutil.copy(ROOT / "tools/homebrew_manifest.py", root / "tools")
                 ipk = root / "dist-legacy/org.csweb.tv.legacy_9.8.7_arm.ipk"
                 if package:
                     ipk.parent.mkdir()

@@ -89,27 +89,7 @@ jobs:
       # .../releases/latest/download/org.csweb.tv.manifest.json, so full releases are marked latest.
       - name: Homebrew Channel manifest
         run: |
-          python3 - "$VERSION" <<'EOF'
-          import hashlib, json, os, sys
-          version = sys.argv[1]
-          ipk = f"org.csweb.tv_{version}_arm.ipk"
-          repo, sha = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
-          manifest = {
-              "id": "org.csweb.tv",
-              "version": version,
-              "type": "native",
-              "title": "CSWeb TV",
-              "appDescription": "Runs CloudStream extensions natively on the TV. Ships no content or plugins.",
-              "iconUri": f"https://raw.githubusercontent.com/{repo}/{sha}/apps/csweb-tv/packaging/icons/largeIcon.png",
-              "sourceUrl": f"https://github.com/{repo}",
-              "rootRequired": False,
-              "ipkUrl": ipk,
-              "ipkHash": {"sha256": hashlib.sha256(open(f"dist/{ipk}", "rb").read()).hexdigest()},
-          }
-          with open("dist/org.csweb.tv.manifest.json", "w") as f:
-              json.dump(manifest, f)
-          print(json.dumps(manifest, indent=1))
-          EOF
+          tools/homebrew_manifest.py full "$VERSION" "dist/org.csweb.tv_${VERSION}_arm.ipk" dist/org.csweb.tv.manifest.json
 
       # The slim package and the runtime archive it downloads on first start (docs/runtime/download.md).
       # The archive must sit in this release: the package's built-in URL is .../download/v<version>/.
@@ -129,6 +109,8 @@ jobs:
             echo "::warning::the slim package was built without the armv7 runtime: it serves 64-bit TVs only"
           fi
           (cd dist-slim && sha256sum *.ipk runtime-*.tar.gz > SHA256SUMS-slim && cat SHA256SUMS-slim)
+          # What the Homebrew Channel listing of the slim package reads (docs/homebrew/).
+          tools/homebrew_manifest.py slim "$VERSION" "$ipk" dist-slim/org.csweb.tv.slim.manifest.json
 
       # Legacy package (docs/legacy-build.md), optional: published only when CI built it and its runtime
       # has licence notices (runtime/licenses-armv7/); otherwise the release is exactly the main package.
@@ -149,28 +131,7 @@ jobs:
             echo "::warning::legacy package built but runtime/licenses-armv7/ is missing; not publishing it"; exit 0
           fi
           (cd dist-legacy && sha256sum "$(basename "$ipk")" > SHA256SUMS-legacy && cat SHA256SUMS-legacy)
-          python3 - "$VERSION" <<'EOF'
-          import hashlib, json, os, sys
-          version = sys.argv[1]
-          ipk = f"org.csweb.tv.legacy_{version}_arm.ipk"
-          repo, sha = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
-          manifest = {
-              "id": "org.csweb.tv.legacy",
-              "version": version,
-              "type": "native",
-              "title": "CSWeb TV Legacy",
-              "appDescription": "CSWeb TV for older LG TVs with a 32-bit kernel (webOS 4.x and similar). "
-                                "Runs CloudStream extensions natively. Ships no content or plugins.",
-              "iconUri": f"https://raw.githubusercontent.com/{repo}/{sha}/apps/csweb-tv/packaging/icons/largeIcon.png",
-              "sourceUrl": f"https://github.com/{repo}",
-              "rootRequired": False,
-              "ipkUrl": ipk,
-              "ipkHash": {"sha256": hashlib.sha256(open(f"dist-legacy/{ipk}", "rb").read()).hexdigest()},
-          }
-          with open("dist-legacy/org.csweb.tv.legacy.manifest.json", "w") as f:
-              json.dump(manifest, f)
-          print(json.dumps(manifest, indent=1))
-          EOF
+          tools/homebrew_manifest.py legacy "$VERSION" "$ipk" dist-legacy/org.csweb.tv.legacy.manifest.json
           echo "files=$ipk dist-legacy/org.csweb.tv.legacy.manifest.json dist-legacy/SHA256SUMS-legacy" >> "$GITHUB_OUTPUT"
 
       - name: Release notes
@@ -244,5 +205,6 @@ jobs:
             --title "CSWeb TV $VERSION" \
             --notes-file notes.md \
             "dist/org.csweb.tv_${VERSION}_arm.ipk" dist/org.csweb.tv.manifest.json dist/SHA256SUMS \
-            "dist-slim/org.csweb.tv_${VERSION}_arm-slim.ipk" dist-slim/runtime-*.tar.gz dist-slim/SHA256SUMS-slim \
+            "dist-slim/org.csweb.tv_${VERSION}_arm-slim.ipk" dist-slim/org.csweb.tv.slim.manifest.json \
+            dist-slim/runtime-*.tar.gz dist-slim/SHA256SUMS-slim \
             $LEGACY_FILES  # empty unless the legacy package is published (word-split on purpose)

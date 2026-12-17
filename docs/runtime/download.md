@@ -5,6 +5,9 @@ host and on the LG C1 (webOS 6.5.3), the 32-bit path and the fallback libcurl th
 below. 2026-12-17: the released 0.11.0 reported by the owner to fetch the right runtime on the C1
 and, in a VM with an older webOS, the 32-bit one. Not yet run on a physical TV with a 32-bit kernel.
 
+The Homebrew Channel manifest of the slim package is `org.csweb.tv.slim.manifest.json` in each release
+(`tools/homebrew_manifest.py`), from 1.0.0.
+
 Releases carry three packages:
 
 | Package | Id | For | Runtime |
