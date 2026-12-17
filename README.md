@@ -12,8 +12,9 @@ playback. No companion computer or remote execution server is required.
 | --- | --- |
 | ![Search results grouped by source](docs/screenshots/search.jpg) | ![A title's page](docs/screenshots/title.jpg) |
 | ![The library](docs/screenshots/library.jpg) | ![CloudStream's official extension repository](docs/screenshots/extensions.jpg) |
+| ![The player on an LG C1](docs/screenshots/player.jpg) | |
 
-<sub>The app at 1.0.0 on a PC, with the unmodified extensions of CloudStream's
+<sub>The app at 1.0.0 on a PC, and the player on an LG C1 (webOS 6.5.3), with the unmodified extensions of CloudStream's
 [official repository](https://github.com/recloudstream/extensions). Films: Big Buck Bunny, Sintel and Cosmos Laundromat,
 © [Blender Foundation](https://studio.blender.org/films/), CC BY.</sub>
 
