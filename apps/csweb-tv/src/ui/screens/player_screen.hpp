@@ -60,7 +60,7 @@ class PlayerScreen : public wnk::ui::Screen {
 
  private:
     void begin();  // with the links it was given, or by loading them
-    void load_links();
+    void search_changed(bool tell = true);  // tell: of an error, if it ended with one
     void links_changed();
     void start_best(wnk::ui::Ui &ui);
     void play_link(wnk::ui::Ui &ui, size_t index);
@@ -106,7 +106,9 @@ class PlayerScreen : public wnk::ui::Screen {
     std::vector<runtime::Link> links_;
     std::vector<runtime::Subtitle> subtitles_;
     std::set<size_t> errored_;
-    runtime::RuntimeClient::RequestId request_ = 0;
+    std::shared_ptr<runtime::LinkSearch> search_;
+    core::Signal::Subscription search_sub_;
+    size_t taken_ = 0, subtitles_taken_ = 0;  // how much of what it found is in links_ and subtitles_
     bool begun_ = false;
     bool loading_ = true;
     bool started_ = false;   // a link was chosen (GeneratorPlayer.isPlayerActive)

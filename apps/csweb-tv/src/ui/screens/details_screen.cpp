@@ -200,7 +200,6 @@ DetailsScreen::DetailsScreen(app::Services &s, std::string provider, runtime::Se
 DetailsScreen::~DetailsScreen() {
     if (request_ != 0) s_.runtime->cancel(request_);
     cast_cancel_.cancel();
-    stop_links();
 }
 
 void DetailsScreen::update(Ui &ui, float dt) {
@@ -256,8 +255,8 @@ void DetailsScreen::on_show(Ui &ui) {
     // What was watched may have turned Resume into Play, or the other way round.
     focus_play_ = std::exchange(from_play_, false);
     if (!loaded_ && request_ == 0) load(ui);
-    // Back from the player: the links may be incomplete (it took over looking) or too old.
-    else if (loaded_ && links_box_->visible() && links_request_ == 0 && (!links_complete_ || library::now_ms() - links_ms_ > kLinksMs))
+    // Back from the player: the links may be too old.
+    else if (loaded_ && links_box_->visible() && (!search_ || (search_->done() && library::now_ms() - search_->started_ms() > kLinksMs)))
         load_links();
 }
 
@@ -581,58 +580,38 @@ void DetailsScreen::cast_done() {
 
 // ---- a live stream's links ------------------------------------------------------------------------------
 
-void DetailsScreen::stop_links() {
-    if (links_request_ != 0) s_.runtime->cancel(std::exchange(links_request_, 0));
+void DetailsScreen::load_links() {
+    search_sub_ = {};
+    links_.clear();
+    taken_ = 0;
+    search_ended_ = false;
+    if (Ui *u = this->ui(); u != nullptr && u->has_focus_within(links_list_)) u->focus(play_);
+    search_ = runtime::LinkSearch::start(*s_.runtime, provider_, details_.data_url, library::now_ms());
+    show_links();
+    search_sub_ = search_->changed.subscribe([this] { search_changed(); });
+    search_changed();
 }
 
-void DetailsScreen::load_links() {
-    stop_links();
-    links_.clear();
-    subtitles_.clear();
-    links_error_.clear();
-    links_check_.clear();
-    links_complete_ = false;
-    links_ms_ = library::now_ms();
-    if (Ui *u = this->ui(); u != nullptr && u->has_focus_within(links_list_)) u->focus(play_);
-    show_links();
-    const int64_t mine = links_ms_;  // which search: one that was cancelled still reports its end
-    auto current = [this, mine] { return links_request_ != 0 && links_ms_ == mine; };
-    links_request_ = s_.runtime->request(
-        {{"op", "links"}, {"provider", provider_}, {"url", details_.data_url}, {"withHeaders", true}},
-        core::guarded(life_.weak(), [this, current](const nlohmann::json &e) {
-            if (!current()) return;
-            const std::string ev = e.value("event", "");
-            if (ev == "subtitle") subtitles_.push_back(runtime::parse_subtitle(e));
-            if (ev == "site_check") {
-                links_check_ = runtime::site_check_text(e, "You can wait, or go back.");
-                links_text();
-            }
-            if (ev != "link") return;
-            runtime::Link l = runtime::parse_link(e);
-            if (!player::has_address(l)) return;  // nothing behind it: not listed
-            if (std::any_of(links_.begin(), links_.end(), [&](const runtime::Link &o) { return o.url == l.url; })) return;
-            links_.push_back(std::move(l));
-            add_link(links_.size() - 1);
-            links_text();
-        }),
-        core::guarded(life_.weak(), [this, current](bool ok, const std::string &error) {
-            if (!current()) return;
-            links_request_ = 0;
-            links_complete_ = true;
-            if (!ok) links_error_ = error;
-            WNK_LOGI(kCat, "details: %zu live links%s%s", links_.size(), ok ? "" : ", error: ", error.c_str());
-            // The best first, as the player's Sources has them, unless the viewer is already among them.
-            Ui *u = this->ui();
-            if (u != nullptr && !u->has_focus_within(links_list_)) {
-                std::vector<runtime::Link> sorted;
-                for (size_t i : player::sort_links(links_, link_preferences(s_))) sorted.push_back(std::move(links_[i]));
-                std::stable_partition(sorted.begin(), sorted.end(), [](const runtime::Link &l) { return player::playable(l); });
-                links_ = std::move(sorted);
-                show_links();
-            } else {
-                links_text();
-            }
-        }));
+void DetailsScreen::search_changed() {
+    for (; taken_ < search_->links().size(); taken_++) {
+        const runtime::Link &l = search_->links()[taken_];
+        if (!player::has_address(l)) continue;  // nothing behind it: not listed
+        links_.push_back(l);
+        add_link(links_.size() - 1);
+    }
+    if (search_->done() && !search_ended_) {
+        search_ended_ = true;
+        WNK_LOGI(kCat, "details: %zu live links%s%s", links_.size(), search_->ok() ? "" : ", error: ", search_->error().c_str());
+        // The best first, as the player's Sources has them, unless the viewer is already among them.
+        Ui *u = this->ui();
+        if (u != nullptr && !u->has_focus_within(links_list_)) {
+            std::vector<runtime::Link> sorted;
+            for (size_t i : player::sort_links(links_, link_preferences(s_))) sorted.push_back(std::move(links_[i]));
+            std::stable_partition(sorted.begin(), sorted.end(), [](const runtime::Link &l) { return player::playable(l); });
+            links_ = std::move(sorted);
+            show_links();
+        }
+    }
     links_text();
 }
 
@@ -652,8 +631,10 @@ void DetailsScreen::add_link(size_t i) {
 
 void DetailsScreen::links_text() {
     const std::string n = std::to_string(links_.size());
+    const bool searching = search_ && !search_->done();
+    const std::string error = search_ ? search_->error() : std::string();
     std::string text;
-    if (links_request_ != 0) text = links_.empty() ? (links_check_.empty() ? "Looking for links…" : links_check_) : n + " found, still looking…";
+    if (searching) text = links_.empty() ? (search_->check().empty() ? "Looking for links…" : search_->check()) : n + " found, still looking…";
     else if (!links_.empty()) {
         const auto good = static_cast<size_t>(std::count_if(links_.begin(), links_.end(), player::playable));
         text = good == links_.size() ? n + " available"
@@ -661,12 +642,12 @@ void DetailsScreen::links_text() {
                                      : std::to_string(good) + " available, " + std::to_string(links_.size() - good) + " cannot play here";
     }
     // "failed" is all the runtime says when loadLinks returns false: it found none.
-    else if (!links_error_.empty() && links_error_ != "failed") {
-        text = runtime::error_text("Could not load them: ", links_error_);
+    else if (!error.empty() && error != "failed") {
+        text = runtime::error_text("Could not load them: ", error);
     }
     else text = "None yet. Events often get theirs shortly before they start.";
     links_status_->set_text(text);
-    links_again_->set_visible(links_request_ == 0);
+    links_again_->set_visible(!searching);
 }
 
 void DetailsScreen::play_link(Ui &ui, size_t i) {
@@ -675,7 +656,7 @@ void DetailsScreen::play_link(Ui &ui, size_t i) {
         ui.toast("This link cannot play here: " + player::unsupported_reason(links_[i]) + ".", 3500);
         return;
     }
-    if (library::now_ms() - links_ms_ > kLinksMs) {
+    if (library::now_ms() - search_->started_ms() > kLinksMs) {
         ui.toast("These links are old. Looking again…", 3000);
         load_links();
         return;
@@ -732,13 +713,12 @@ void DetailsScreen::play(Ui &ui, const runtime::Episode *ep, int link) {
                      std::to_string(ep->episode) + (present(ep->name) ? " " + ep->name : std::string());
     } else {
         t.data = details_.data_url;
-        if (!links_.empty() && library::now_ms() - links_ms_ <= kLinksMs) {
+        // One that ended with nothing is not worth handing on: the player tries again.
+        if (search_ && !(search_->done() && links_.empty()) && library::now_ms() - search_->started_ms() <= kLinksMs) {
+            t.search = search_;
             t.links = links_;
-            t.subtitles = subtitles_;
-            t.links_complete = links_complete_;
             t.link = link;
         }
-        stop_links();  // the player looks for the rest
     }
     if (t.data.empty()) {
         ui.toast("Nothing to play for this item.");

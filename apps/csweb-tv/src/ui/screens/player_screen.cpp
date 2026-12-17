@@ -239,7 +239,6 @@ PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
 }
 
 PlayerScreen::~PlayerScreen() {
-    if (request_ != 0) s_.runtime->cancel(request_);
     save_position();
     stop_playback();
 }
@@ -268,58 +267,46 @@ bool PlayerScreen::on_back(Ui &ui) {
 void PlayerScreen::begin() {
     begun_ = true;
     links_ = std::move(target_.links);
-    subtitles_ = std::move(target_.subtitles);
     const int chosen = std::exchange(target_.link, -1);
-    target_.links.clear();  // they are this one's, not the next episode's (target_ is copied for it)
-    target_.subtitles.clear();
-    if (links_.empty() || !target_.links_complete) load_links();
-    else loading_ = false;
-    target_.links_complete = false;
+    target_.links.clear();  // this one's, as the search is, not the next episode's (target_ is copied for it)
+    search_ = std::exchange(target_.search, nullptr);
+    if (!search_) search_ = runtime::LinkSearch::start(*s_.runtime, target_.provider, target_.data, library::now_ms());
+    const bool ended = search_->done() && !links_.empty();  // on the title's page, which has told of it
     Ui *u = this->ui();
-    if (u == nullptr || links_.empty()) return;
-    if (chosen >= 0 && static_cast<size_t>(chosen) < links_.size() && player::playable(links_[static_cast<size_t>(chosen)])) {
+    if (u != nullptr && chosen >= 0 && static_cast<size_t>(chosen) < links_.size() && player::playable(links_[static_cast<size_t>(chosen)])) {
         started_ = true;
         play_link(*u, static_cast<size_t>(chosen));
-    } else if (loading_) {
-        links_changed();
-    } else {
-        start_best(*u);
     }
+    if (!links_.empty()) links_changed();
+    search_sub_ = search_->changed.subscribe([this] { search_changed(); });
+    search_changed(!ended);
 }
 
-void PlayerScreen::load_links() {
-    loading_ = true;
-    request_ = s_.runtime->request(
-        {{"op", "links"}, {"provider", target_.provider}, {"url", target_.data}, {"withHeaders", true}},
-        core::guarded(life_.weak(), [this](const nlohmann::json &e) {
-            const std::string ev = e.value("event", "");
-            if (ev == "link") {
-                runtime::Link found = runtime::parse_link(e);
-                // RepoLinkGenerator: an address already listed is not listed again.
-                if (std::any_of(links_.begin(), links_.end(), [&](const runtime::Link &l) { return l.url == found.url; })) return;
-                links_.push_back(std::move(found));
-                const auto &l = links_.back();
-                WNK_LOGD(kCat, "link: %s %s %s from %s", l.name.c_str(), runtime::quality_label(l.quality).c_str(),
-                         l.link_type.c_str(), host_of(l.url).c_str());
-                links_changed();
-            } else if (ev == "subtitle") {
-                subtitles_.push_back(runtime::parse_subtitle(e));
-            } else if (ev == "site_check" && links_.empty()) {
-                loading_text_->set_text(runtime::site_check_text(e, "You can wait, or go back."));
-            }
-        }),
-        core::guarded(life_.weak(), [this](bool ok, const std::string &error) {
-            request_ = 0;
-            loading_ = false;
-            if (!ok) load_error_ = error;
-            WNK_LOGI(kCat, "links loaded: %zu links, %zu subtitles%s%s", links_.size(), subtitles_.size(),
-                     ok ? "" : ", error: ", error.c_str());
-            // GeneratorPlayer: Success or Failure both start the player (Failure with a toast).
-            if (Ui *u = this->ui()) {
-                if (!ok && !error.empty() && error != "Cancelled") u->toast(error, 4000);
-                if (!started_) start_best(*u);
-            }
-        }));
+void PlayerScreen::search_changed(bool tell) {
+    if (!loading_) return;
+    bool more = false;
+    for (; taken_ < search_->links().size(); taken_++) {
+        const runtime::Link &l = search_->links()[taken_];
+        if (std::any_of(links_.begin(), links_.end(), [&](const runtime::Link &o) { return o.url == l.url; })) continue;
+        links_.push_back(l);
+        more = true;
+        WNK_LOGD(kCat, "link: %s %s %s from %s", l.name.c_str(), runtime::quality_label(l.quality).c_str(),
+                 l.link_type.c_str(), host_of(l.url).c_str());
+    }
+    for (; subtitles_taken_ < search_->subtitles().size(); subtitles_taken_++) subtitles_.push_back(search_->subtitles()[subtitles_taken_]);
+    if (more) links_changed();
+    if (links_.empty() && !search_->check().empty()) loading_text_->set_text(search_->check());
+    if (!search_->done()) return;
+    loading_ = false;
+    const std::string &error = search_->error();
+    if (!search_->ok()) load_error_ = error;
+    WNK_LOGI(kCat, "links loaded: %zu links, %zu subtitles%s%s", links_.size(), subtitles_.size(),
+             search_->ok() ? "" : ", error: ", error.c_str());
+    // GeneratorPlayer: Success or Failure both start the player (Failure with a toast).
+    if (Ui *u = this->ui()) {
+        if (tell && !search_->ok() && !error.empty() && error != "Cancelled") u->toast(error, 4000);
+        if (!started_) start_best(*u);
+    }
 }
 
 void PlayerScreen::links_changed() {
@@ -332,7 +319,7 @@ void PlayerScreen::links_changed() {
         if (player::link_priority(l, prefs) >= player::kAutoSkipPriority) auto_skip = true;
     }
     loading_text_->set_text(links_.empty() ? "Finding links…" : "Finding links… " + std::to_string(links_.size()) + " found");
-    if (usable > 0) {
+    if (usable > 0 && !started_) {
         const bool was_hidden = !skip_->visible();
         skip_->set_text("Skip loading (" + std::to_string(usable) + ")");
         skip_->set_visible(true);

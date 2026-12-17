@@ -58,7 +58,7 @@ class DetailsScreen : public wnk::ui::Screen {
     void try_cast(std::vector<int> ids, bool series);
     void cast_done();
     void load_links();             // a live stream's
-    void stop_links();
+    void search_changed();
     void show_links();
     void add_link(size_t i);
     void links_text();
@@ -89,12 +89,10 @@ class DetailsScreen : public wnk::ui::Screen {
     std::string plot_text_;
     // A live stream's links; their addresses run out, so they are looked for again after a while.
     std::vector<runtime::Link> links_;
-    std::vector<runtime::Subtitle> subtitles_;
-    runtime::RuntimeClient::RequestId links_request_ = 0;
-    bool links_complete_ = false;
-    int64_t links_ms_ = 0;
-    std::string links_error_;
-    std::string links_check_;  // the site asks for a check while the links are looked for
+    std::shared_ptr<runtime::LinkSearch> search_;  // the player carries on with it
+    core::Signal::Subscription search_sub_;
+    size_t taken_ = 0;           // how many of its links have been looked at
+    bool search_ended_ = false;  // its end has been dealt with
 
     HeroArt *art_ = nullptr;
     wnk::ui::Column *content_ = nullptr;

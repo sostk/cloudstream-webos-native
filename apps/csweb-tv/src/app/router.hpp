@@ -9,11 +9,13 @@
 
 #include "app/services.hpp"
 #include "library/library.hpp"
+#include "runtime/link_search.hpp"
 #include "runtime/runtime_types.hpp"
 
 #include "wnk/ui/navigation.hpp"
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -35,11 +37,10 @@ struct PlayTarget {
     std::string poster_url;
     std::string details_url;  // the LoadResponse url, the key for resume and history
     int season = 0, episode = 0;
-    // Links already loaded for `data` (a live stream's page lists them). `links_complete`: that was all
-    // of them, else the player asks the provider too. `link`: the one chosen, or -1 for the best.
+    // A live stream's page has looked for `data`'s links, or still does: its search, and the links in the order
+    // it lists them. `link`: the one chosen, or -1 for the best. Without a search the player starts its own.
+    std::shared_ptr<runtime::LinkSearch> search;
     std::vector<runtime::Link> links;
-    std::vector<runtime::Subtitle> subtitles;
-    bool links_complete = false;
     int link = -1;
 };
 
