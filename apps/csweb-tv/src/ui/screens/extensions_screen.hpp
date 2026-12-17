@@ -46,6 +46,7 @@ class RepositoryScreen : public MenuScreen {
     std::vector<plugins::SitePlugin> plugins_;
     std::string error_;
     bool fetching_ = false;
+    bool placed_ = false;  // the focus was put in the list once it first loaded
     std::string busy_;  // plugin being installed or removed
     std::string after_install_;  // the plugin whose Install button gets the focus when that is done
     wnk::ui::Column *list_ = nullptr;

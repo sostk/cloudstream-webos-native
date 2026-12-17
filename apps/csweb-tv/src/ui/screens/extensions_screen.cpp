@@ -202,6 +202,10 @@ void RepositoryScreen::fetch() {
         std::stable_sort(plugins_.begin(), plugins_.end(),
                          [](const auto &a, const auto &b) { return a.name < b.name; });
         rebuild();
+        // The page opened with nothing to focus but the menu; now its list is there, start in it.
+        if (!std::exchange(placed_, true)) {
+            if (Ui *u = ui(); u != nullptr && menu_ != nullptr && u->has_focus_within(menu_)) focus_page(*u);
+        }
     }));
 }
 
