@@ -69,6 +69,7 @@ add_library(csweb_core STATIC
         src/settings/settings_store.cpp
         src/runtime/episode_groups.cpp
         src/runtime/provider_test.cpp
+        src/runtime/link_search.cpp
         src/runtime/runtime_client.cpp
         src/runtime/runtime_install.cpp
         src/runtime/runtime_launcher.cpp
@@ -145,7 +146,7 @@ endif ()
 
 # ---- tests (host) -----------------------------------------------------------------------------------
 if (WNK_BUILD_TESTS)
-    foreach (t sha256 zip_check repository runtime_types plugin_store runtime_client episode_groups redact deep_link library home_pages dir_snapshot preferences provider_test profiles http_url scrub suggestions cast_photos title_details settings_support load_hints dialog_image torrent proxy_pool proxy_rules core_dumps app_update runtime_install)
+    foreach (t sha256 zip_check repository runtime_types plugin_store runtime_client link_search episode_groups redact deep_link library home_pages dir_snapshot preferences provider_test profiles http_url scrub suggestions cast_photos title_details settings_support load_hints dialog_image torrent proxy_pool proxy_rules core_dumps app_update runtime_install)
         add_executable(csweb_test_${t} tests/test_${t}.cpp)
         target_include_directories(csweb_test_${t} PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit")
         target_compile_definitions(csweb_test_${t} PRIVATE CSWEB_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
