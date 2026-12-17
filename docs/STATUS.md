@@ -121,7 +121,18 @@ a timeline.
   a TV, and the runtime had neither. Both added, with the TV's own numbers (/proc/meminfo). StreamPlay v752, unmodified, on
   the host runtime with 2615 MB and 4 cores (2026-12-17): both providers, home, search and details; links from 73 of its sources in 36-41 s
   (31 for a 1968 film, 6 for an episode). Not available: its source that needs a WebView, and its settings, which are
-  drawn with Jetpack Compose. Compat tests 255. Not yet on the TV.
+  drawn with Jetpack Compose. Compat tests 255. On the LG C1 since 0.11.1:
+  loads in about 6 s and plays.
+
+## Web pages for plugins (2026-12-17)
+`android.webkit.WebView` runs on Lightwebview, one `lwv-host` process a page (tools/build-webview-host.sh), in all three packages.
+Unmodified plugins on the LG C1, DNS over HTTPS on:
+- 0.11.5 (2026-12-18): PPV channels found links in 5-9 s; DaddyLive 2 links in 56 s; MultiMovies 4 in 17 s. All played, no dropped
+  frames, no crash. The engine took up to 59 MB; its disk cache 17 MB.
+- 0.11.6 (2026-12-18): a live page and the player share one link search (runtime/link_search). DaddyLive: Play pressed with the search
+  running had 7 links at once and played about 6 s after Skip loading; all 9 after 98 s.
+- A Cloudflare check that needs a real browser is not passed; the app says so.
+- Slim and legacy packages with the engine: built and checked by CI, not run on a TV.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
@@ -243,7 +254,7 @@ frames per 300 once Home is up, 14 in the first 300. Not checked on the TV: Resu
   user's request), AniList/MAL/Simkl sync (OAuth needs a browser), trailers (YouTube), AniSkip,
   OpenSubtitles search, playback speed (the kit's PlaybackController has no rate control), NSFW toggle
   (the runtime keeps CloudStream's default, adult off), pinned providers, backup/restore.
-- Plugins needing a WebView, custom/AndroidX views or fragments are unsupported.
+- Plugins needing custom/AndroidX views or fragments are unsupported. (WebView: see Web pages, 2026-12-17.)
 - MainAPI.getVideoInterceptor (OkHttp interceptors on video requests) is not applied: the player's
   requests are native. Hierarchical sidx DASH, TTML subtitles and Widevine/PlayReady do not play.
 - Licence audit of the bundled runtime still metadata-only (needed before any redistribution).
