@@ -103,9 +103,7 @@ Main and slim are the same app and replace each other. Legacy has its own app ID
 with separate settings and logs.
 Legacy support is opt-in and does not change the main build. See
 [legacy build requirements and troubleshooting](docs/legacy-build.md).
-Legacy runtime fixes under review are tracked separately in
-[PR #11](https://github.com/sostk/cloudstream-webos-native/pull/11); an older build from `main`
-may not contain them. A passing ARM CI test is not a successful test on your TV.
+A passing ARM CI test is not a successful test on your TV.
 
 ## Install and get started
 
