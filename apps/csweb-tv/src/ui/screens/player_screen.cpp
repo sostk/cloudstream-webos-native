@@ -304,6 +304,8 @@ void PlayerScreen::load_links() {
                 links_changed();
             } else if (ev == "subtitle") {
                 subtitles_.push_back(runtime::parse_subtitle(e));
+            } else if (ev == "site_check" && links_.empty()) {
+                loading_text_->set_text(runtime::site_check_text(e, "You can wait, or go back."));
             }
         }),
         core::guarded(life_.weak(), [this](bool ok, const std::string &error) {
