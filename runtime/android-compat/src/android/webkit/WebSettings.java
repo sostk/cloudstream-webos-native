@@ -28,7 +28,9 @@ public class WebSettings {
     public void setJavaScriptEnabled(boolean flag) { javaScript = flag; }
     public boolean getJavaScriptEnabled() { return javaScript; }
     public boolean getDomStorageEnabled() { return true; }
-    public void setCacheMode(int mode) {}
+    private int cacheMode = LOAD_DEFAULT;
+    public void setCacheMode(int mode) { cacheMode = mode; }
+    public int getCacheMode() { return cacheMode; }
     public void setMixedContentMode(int mode) {}
     public void setTextZoom(int percent) {}
     public void setAllowContentAccess(boolean v) {}

@@ -211,6 +211,9 @@ public class WebView extends ViewGroup {
     private boolean start() {
         try {
             ProcessBuilder b = new ProcessBuilder(System.getProperty("csweb.webview.host"), "--ua", settings.getUserAgentString());
+            // Sites' files for the next pages, as Android's WebView keeps them for an app.
+            String cache = System.getProperty("csweb.webview.cache");
+            if (cache != null && settings.getCacheMode() != WebSettings.LOAD_NO_CACHE) Collections.addAll(b.command(), "--cache", cache);
             b.redirectError(ProcessBuilder.Redirect.INHERIT);
             process = b.start();
         } catch (IOException e) {
