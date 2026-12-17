@@ -11,6 +11,8 @@
 
 #include "wnk/log.hpp"
 
+#include <utility>
+
 namespace csweb::ui {
 
 using namespace wnk::ui;
@@ -255,8 +257,19 @@ void RepositoryScreen::rebuild() {
             });
         };
         if (!ip) {
-            auto &b = row.buttons->add<PillButton>("Install", "download", PillButton::Style::Glass, [this, plugin, finish](Ui &) {
+            // An installed plugin's row starts with settings and remove: the focus goes on to the next plugin
+            // to install (the one before at the list's end), not to a button that would take it away again.
+            const size_t at = k - installed.size();
+            std::string next;
+            for (size_t i = at + 1; i < available.size() && next.empty(); i++) {
+                if (!available[i]->disabled()) next = available[i]->internal_name;
+            }
+            for (size_t i = at; i-- > 0 && next.empty();) {
+                if (!available[i]->disabled()) next = available[i]->internal_name;
+            }
+            auto &b = row.buttons->add<PillButton>("Install", "download", PillButton::Style::Glass, [this, plugin, finish, next](Ui &) {
                 busy_ = plugin.internal_name;
+                after_install_ = next;
                 s_.plugins->install(repo_, plugin, finish("Installed"));
                 rebuild();
             }, 80);
@@ -286,6 +299,13 @@ void RepositoryScreen::rebuild() {
         }, 80);
         remove.accessible_label = "Remove plugin";
         remove.name = "plugin.remove." + sp.internal_name;
+    }
+    if (busy_.empty() && !after_install_.empty()) {
+        // Only when the focus waited on the plugin's row, and it is installed (not when that failed).
+        const std::string next = std::exchange(after_install_, {});
+        for (const auto *sp : installed) {
+            if (focus_suffix == "." + sp->internal_name) focus_suffix = "." + next;
+        }
     }
     if (ui && !focus_suffix.empty()) {
         if (View *v = find_by_suffix(*list_, focus_suffix)) ui->focus(v);

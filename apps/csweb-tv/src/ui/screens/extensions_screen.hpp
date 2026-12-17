@@ -47,6 +47,7 @@ class RepositoryScreen : public MenuScreen {
     std::string error_;
     bool fetching_ = false;
     std::string busy_;  // plugin being installed or removed
+    std::string after_install_;  // the plugin whose Install button gets the focus when that is done
     wnk::ui::Column *list_ = nullptr;
     wnk::ui::Label *status_ = nullptr;
     core::Signal::Subscription sub_;
