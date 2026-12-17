@@ -212,6 +212,18 @@ tools/build-torrserver.sh    # build/torrserver/torrserver-arm64, -armv7, LICENS
 The package then carries it as `torrserver/` (a private runtime). Without it the package builds, and
 torrent links fail with a message. Install with `--private-runtime torrserver` as well.
 
+### 3c. The web engine
+
+Plugins that load a page in Android's WebView get [Lightwebview](https://github.com/sostk/Lightwebview)
+(MIT), one process per page. It needs the NDK of step 4:
+
+```sh
+cd "$CSWEB_SRC"
+tools/build-webview-host.sh "$WEBOS_NDK"    # build/webview/lwv-host and its licences
+```
+
+The package then carries it as `webview/`. Without it the package builds, and those plugins find nothing.
+
 ### 4. Install the webOS NDK
 
 CI uses the `webos-d7ed7ee` SDK from
@@ -327,6 +339,7 @@ CloudStream API and runtime components retain their own licences and notices.
 Packages carry app/kit notices under `licenses/` and runtime notices under
 `runtime-aarch64/licenses/` or `runtime-armv7/licenses/`; legacy curl notices are separate.
 TorrServer (GPL-3.0) carries its licence and the exact upstream source commit in `torrserver/`.
+Lightwebview (MIT) carries its licence and those of what it is built from in `webview/`.
 See [runtime notices](runtime/licenses/NOTICES.md) and the
 [kit's licensing documentation](https://github.com/Native-Webos/webos-native-app-kit/blob/5b07b2df724e414b9efed9c46ed18df6e4f647b3/LICENSING.md).
 Redistributors must preserve notices and meet the source obligations of the components they ship.
