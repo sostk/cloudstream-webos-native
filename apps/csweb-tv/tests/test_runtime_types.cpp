@@ -61,6 +61,13 @@ TEST("details_full") {
     CHECK(!m.is_episodic());
 }
 
+TEST("plot_and_episode_description_as_shown") {
+    auto d = parse_details(json::parse(R"J({"name":"N","plot":"4k 60fps version<div><br></div>Tom &amp; Jerry"})J"));
+    CHECK_EQ(d.plot, std::string("4k 60fps version\n\n\nTom & Jerry"));
+    auto e = parse_episode(json::parse(R"J({"name":"E","description":"<p>One</p><p>Two</p>"})J"));
+    CHECK_EQ(e.description, std::string("One\n\nTwo"));
+}
+
 TEST("links_and_quality") {
     auto l = parse_link(json::parse(R"J({"event":"link","name":"L","url":"https://x/a.m3u8","quality":1080,
         "linkType":"M3U8","referer":"https://x/","headers":{"User-Agent":"ua"}})J"));

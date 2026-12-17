@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "runtime/runtime_types.hpp"
 
+#include "core/html_text.hpp"
+
 #include <cctype>
 
 namespace csweb::runtime {
@@ -85,7 +87,7 @@ Episode parse_episode(const json &e) {
     ep.name = str(e, "name");
     ep.data = str(e, "data");
     ep.poster_url = str(e, "posterUrl");
-    ep.description = str(e, "description");
+    ep.description = core::html_to_text(str(e, "description"));  // CloudStream shows it with fromHtml
     ep.dub = str(e, "dub");
     ep.score = str(e, "score");
     ep.season = static_cast<int>(num(e, "season"));
@@ -104,7 +106,7 @@ Details parse_details(const json &e) {
     d.poster_url = str(e, "posterUrl");
     d.background_url = str(e, "backgroundPosterUrl");
     d.logo_url = str(e, "logoUrl");
-    d.plot = str(e, "plot");
+    d.plot = core::html_to_text(str(e, "plot"));  // CloudStream shows it with fromHtml
     d.score = str(e, "score");
     d.content_rating = str(e, "contentRating");
     d.show_status = str(e, "showStatus");
