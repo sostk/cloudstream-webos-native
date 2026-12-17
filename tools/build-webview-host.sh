@@ -6,7 +6,7 @@
 set -euo pipefail
 NDK=${1:?the arm-webos-linux-gnueabi_sdk-buildroot directory}
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COMMIT=b279978ca6aa18455caab49d71e5a6132ee64dfc
+COMMIT=a2076922d2bc321567b57016067801d963070344
 SRC="$ROOT/build/webview-src"; OUT="$ROOT/build/webview"
 [ -d "$SRC" ] || git clone -q https://github.com/sostk/Lightwebview "$SRC"
 git -C "$SRC" cat-file -e "$COMMIT" 2>/dev/null || git -C "$SRC" fetch -q origin
