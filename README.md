@@ -34,9 +34,10 @@ Please [report both successful and unsuccessful device tests](https://github.com
 - Native playback with source selection, subtitles, audio tracks, resume and next-episode support.
 - Torrent and magnet links, streamed through a bundled TorrServer as CloudStream does.
 - Local profiles, bookmarks, watch history and preferences.
+- Web pages that extensions open in Android's WebView, through [Lightwebview](https://github.com/sostk/Lightwebview).
 
-Not every CloudStream feature is available. Known limits include extensions requiring WebView or
-Android-specific screens, Widevine/PlayReady, video downloads, and online
+Not every CloudStream feature is available. Known limits include sites behind a Cloudflare check that
+needs a real browser, extensions requiring Android-specific screens, Widevine/PlayReady, video downloads, and online
 account synchronization. A provider may load successfully while search, extraction or playback fails.
 See [app behavior and differences](apps/csweb-tv/README.md#behaviour-and-cloudstream).
 
