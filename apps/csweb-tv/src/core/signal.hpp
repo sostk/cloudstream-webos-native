@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <utility>
 
 namespace csweb::core {
 
@@ -16,7 +17,13 @@ class Signal {
      public:
         Subscription() = default;
         Subscription(Subscription &&) = default;
-        Subscription &operator=(Subscription &&) = default;
+        Subscription &operator=(Subscription &&o) noexcept {
+            if (this == &o) return *this;
+            if (auto m = map_.lock()) m->erase(id_);  // the one it had ends
+            map_ = std::exchange(o.map_, {});
+            id_ = o.id_;
+            return *this;
+        }
         ~Subscription() {
             if (auto m = map_.lock()) m->erase(id_);
         }
