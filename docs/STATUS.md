@@ -138,6 +138,9 @@ Unmodified plugins on the LG C1, DNS over HTTPS on:
   Archive installed (loaded in 0.1 s); a Big Buck Bunny clip played at once. The 4K 60 fps film paused every few seconds: it needs
   about 1.0 MB/s and archive.org gave the TV 0.97 MB/s (the PC 2.1); about 30 % of frames were dropped. Found: opening a repository
   leaves the focus on the side menu; the Internet Archive's descriptions show their HTML tags.
+- Fixed after that run (PC, real app with the official plugins): a repository page starts in its plugin list once it loads;
+  plots and episode descriptions are shown as CloudStream's fromHtml shows them (Big Buck Bunny 4K: no tags); the kit draws an
+  empty line empty instead of a missing-glyph box (kit 757374c). Not yet on the TV.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
