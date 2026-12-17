@@ -1,46 +1,57 @@
-# Homebrew Channel submission (draft, not submitted)
+# Homebrew Channel submission (ready, not submitted)
 
-The listing is `org.csweb.tv.yml` here; it goes to `packages/` of
-https://github.com/webosbrew/apps-repo by pull request. The repository's rules (checked 2026-10-20):
+`org.csweb.tv.yml` here lists the slim package. It goes to `packages/` of
+https://github.com/webosbrew/apps-repo by pull request, without its first two comment lines. It reads
+`org.csweb.tv.slim.manifest.json` of the latest release, which the Release workflow makes from 1.0.0 on.
 
-1. **No AI slop.** Apps made primarily by AI, without meaningful human development, testing and
-   review, are rejected. AI use is allowed but must be disclosed in the pull request.
-2. **No piracy.** Nothing related to piracy or breaking DRM; IPTV only if legal.
-3. Do not break users' TVs.
-4. Ports follow the original project's licence.
+Checked 2026-12-18 with the repository's own tools, on the 1.0.0 slim package: `webosbrew-ipk-verify` 0.10.0 finds the
+app's libraries on every firmware it knows (webOS 1.2 to 11.2). It checks what the app links to, not that it works there.
 
 ## Before submitting
 
-- [ ] A full release (not a pre-release) made with the Release workflow, so that
-      `releases/latest/download/org.csweb.tv.manifest.json` resolves. The `runtime-inputs-N`
-      releases are pre-releases and never become "latest".
-- [ ] That release installed through the Channel's manifest on a TV (Homebrew Channel can add a
-      custom repository for testing) and checked by you: first start, profiles, adding a
-      repository, installing an extension, playback, update over an older version.
-- [ ] Screenshots from the TV, committed under `docs/homebrew/screenshots/`, showing only
-      legitimate sources (YouTube, Internet Archive, Invidious, own media). Nothing in the listing,
-      screenshots, README or app may name or link a piracy repository.
-- [ ] The listing's description and `webosRelease` match what was tested.
+- [ ] **App ID.** New apps need an ID under a domain the developer owns, or `io.github.<user>.*` /
+      `com.github.<user>.*`. `org.csweb.tv` stands for csweb.org, which is not this project's. The ID would have to change in
+      the app, its packages and manifests, and an app with a new ID does not see the old one's settings and library.
+- [ ] **No pointers to pirate sources.** Reviewers check the source and package, not only the listing. The app bundles and
+      links none, but this repository's `docs/`, `evidence/` and release notes name third-party extensions and
+      repositories used for compatibility tests.
+- [ ] The slim package of the listed release run on a TV: first start with its download, adding a repository, installing
+      an extension, playback, an update over an older version.
+- [ ] The text below is true of what you did, and the boxes are ticked by you.
 
-## Pull request text (draft)
+## Pull request
 
-> **Add CSWeb TV (org.csweb.tv)**
->
-> CSWeb TV is a native (SDL/GLES) webOS app that runs unmodified CloudStream extensions on the TV, in a
-> bundled Android runtime (Alpine's `art_standalone`). It ships no content and no extensions: users add
-> extension repositories themselves. Source: https://github.com/sostk/cloudstream-webos-native
-> (GPL-3.0-or-later). The package carries the licence notices of everything it bundles; the sources of the
-> runtime's third-party parts are published on the repository's `runtime-inputs-N` release.
->
-> **AI use:** most of the code was written with an AI coding assistant (Claude) under my direction. I
-> reviewed the changes, decided the design and tested the app on my TV (LG OLED65C1, webOS 6.5.3):
-> [list what you tested]. CI builds and tests every change (host tests incl. AddressSanitizer, the
-> runtime build, the kit's package check).
->
-> **Content:** tested only with legitimate sources ([which]). The app does not include, recommend or
-> link any extension repository.
->
-> The package is about 78 MB, mostly the Android runtime (ART, ICU, a boot image compiled ahead of time
-> so it starts quickly on the TV).
+Title: `Add CSWeb TV (org.csweb.tv)`
 
-Fill in the bracketed parts yourself: they must describe what you actually did.
+> #### Application description
+>
+> Adds **CSWeb TV** (`org.csweb.tv`), a native webOS app (SDL and OpenGL ES) that runs unmodified
+> [CloudStream](https://github.com/recloudstream/cloudstream) extensions on the TV, in an Android runtime (Alpine's
+> `art_standalone`). It is for people who use CloudStream and want it on an LG TV without another device. It is not made by
+> the CloudStream project.
+>
+> It ships no content, no extensions and no repository addresses: the user adds repositories. Extensions are written by
+> third parties and the app does not vet them. The screenshots use CloudStream's official repository (Internet Archive,
+> YouTube) and Blender Foundation films.
+>
+> Source (GPL-3.0-or-later): https://github.com/sostk/cloudstream-webos-native
+>
+> **The package is the small one (27 MB).** On its first start it downloads the Android runtime (about 75 MB) from the same
+> GitHub release, 64- or 32-bit to suit the TV's kernel, checks its SHA-256 and keeps it in the app's own folder. It needs
+> no root and changes nothing else on the TV.
+>
+> #### Testing
+>
+> [What you ran, on which TV and version. So far: the slim package of 0.11.0 on an LG C1 (webOS 6.5.3) and in a virtual
+> machine with an older, 32-bit webOS; the full package of 0.11.6, the same app code as 1.0.0, on the C1.]
+>
+> #### Submission checklist
+>
+> - [ ] I have tested this application on a real webOS TV.
+> - [ ] I confirm that this submission complies with the repository rules.
+>
+> #### AI use
+>
+> - [x] This application was built with a coding agent (such as Claude Code, Copilot or Codex).
+>
+> Most of the code was written with Claude Code. [How you directed, reviewed and tested it.]
