@@ -298,21 +298,25 @@ void DetailsScreen::load(Ui &) {
     auto got = std::make_shared<bool>(false);
     request_ = s_.runtime->request(
         {{"op", "details"}, {"provider", provider_}, {"url", item_.url}, {"limit", 100000}},
-        [details, episodes, got](const nlohmann::json &e) {
+        core::guarded(life_.weak(), [this, details, episodes, got](const nlohmann::json &e) {
             const std::string ev = e.value("event", "");
             if (ev == "details") {
                 *details = runtime::parse_details(e);
                 *got = true;
             } else if (ev == "episode") {
                 episodes->push_back(runtime::parse_episode(e));
+            } else if (ev == "site_check") {
+                status_->set_text(runtime::site_check_text(e, "You can wait, or go back."));
+                status_->set_visible(true);
+                loading_->set_text("Still trying…");
             }
-        },
+        }),
         core::guarded(life_.weak(), [this, details, episodes, got](bool ok, const std::string &error) {
             request_ = 0;
             if (!*got) {
                 WNK_LOGW(kCat, "details failed: %s", error.c_str());
                 loading_->set_visible(false);
-                status_->set_text(error.empty() ? "This item could not be loaded." : "Could not load: " + error);
+                status_->set_text(error.empty() ? "This item could not be loaded." : runtime::error_text("Could not load: ", error));
                 status_->set_visible(true);
                 retry_->set_visible(true);
                 if (Ui *u = this->ui()) u->focus(retry_);
@@ -586,6 +590,7 @@ void DetailsScreen::load_links() {
     links_.clear();
     subtitles_.clear();
     links_error_.clear();
+    links_check_.clear();
     links_complete_ = false;
     links_ms_ = library::now_ms();
     if (Ui *u = this->ui(); u != nullptr && u->has_focus_within(links_list_)) u->focus(play_);
@@ -598,6 +603,10 @@ void DetailsScreen::load_links() {
             if (!current()) return;
             const std::string ev = e.value("event", "");
             if (ev == "subtitle") subtitles_.push_back(runtime::parse_subtitle(e));
+            if (ev == "site_check") {
+                links_check_ = runtime::site_check_text(e, "You can wait, or go back.");
+                links_text();
+            }
             if (ev != "link") return;
             runtime::Link l = runtime::parse_link(e);
             if (!player::has_address(l)) return;  // nothing behind it: not listed
@@ -644,7 +653,7 @@ void DetailsScreen::add_link(size_t i) {
 void DetailsScreen::links_text() {
     const std::string n = std::to_string(links_.size());
     std::string text;
-    if (links_request_ != 0) text = links_.empty() ? "Looking for links…" : n + " found, still looking…";
+    if (links_request_ != 0) text = links_.empty() ? (links_check_.empty() ? "Looking for links…" : links_check_) : n + " found, still looking…";
     else if (!links_.empty()) {
         const auto good = static_cast<size_t>(std::count_if(links_.begin(), links_.end(), player::playable));
         text = good == links_.size() ? n + " available"
@@ -653,8 +662,7 @@ void DetailsScreen::links_text() {
     }
     // "failed" is all the runtime says when loadLinks returns false: it found none.
     else if (!links_error_.empty() && links_error_ != "failed") {
-        // The runtime's own sentences stand as they are.
-        text = links_error_.rfind("This ", 0) == 0 ? links_error_ + "." : "Could not load them: " + links_error_;
+        text = runtime::error_text("Could not load them: ", links_error_);
     }
     else text = "None yet. Events often get theirs shortly before they start.";
     links_status_->set_text(text);

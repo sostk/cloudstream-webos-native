@@ -101,6 +101,13 @@ std::string unescape_url(const std::string &url);
 Link parse_link(const nlohmann::json &e);
 Subtitle parse_subtitle(const nlohmann::json &e);
 
+// What to show for a "site_check" event: the site wants a person's check, and the plugin is still trying;
+// `choice` says what the viewer can do.
+std::string site_check_text(const nlohmann::json &e, const std::string &choice);
+// An operation's error for the viewer: the runtime's own sentences ("This site ...") as they are, anything
+// else after `before`.
+std::string error_text(const std::string &before, const std::string &error);
+
 // CloudStream Qualities.getStringByInt: "Auto" (0), "" (400, unknown), "4K" (2160), else "<n>p".
 std::string quality_label(int quality);
 

@@ -94,6 +94,7 @@ class DetailsScreen : public wnk::ui::Screen {
     bool links_complete_ = false;
     int64_t links_ms_ = 0;
     std::string links_error_;
+    std::string links_check_;  // the site asks for a check while the links are looked for
 
     HeroArt *art_ = nullptr;
     wnk::ui::Column *content_ = nullptr;
