@@ -470,6 +470,8 @@ public final class Main {
         }
         final String owner = REQUEST.get();
         if (owner != null) mainOwner = owner;
+        final LoaderUi loaderUi = (LoaderUi) UiHost.get("dialogs");
+        final int shownBefore = loaderUi.others.get();
         try {
             try {
                 android.content.Context given = CONTEXTS.get(plugin);
@@ -503,10 +505,50 @@ public final class Main {
                 error("settings", t);
                 return false;
             }
+            if (loaderUi.top(owner) == null && loaderUi.others.get() == shownBefore) {
+                // Nothing shown, no message, no link: a screen this runtime cannot describe. Said, so the app
+                // does not report "no settings" for a plugin that has some (StreamPlay, issue #62).
+                boolean compose = refersTo(plugin.getFilename(), "Landroidx/compose/ui/");
+                emit(event("unsupported", "api", compose ? "settings screen built with Jetpack Compose" : "settings screen showed nothing",
+                        "stage", "settings", "reason", compose ? "compose" : "nothing-shown"));
+                return false;
+            }
             return answerDialogs("settings");
         } finally {
             if (owner != null && owner.equals(mainOwner)) mainOwner = null;
         }
+    }
+
+    /** Whether the plugin's own code (its DEX files) names `prefix`, a type descriptor prefix. */
+    static boolean refersTo(String cs3, String prefix) {
+        if (cs3 == null) return false;
+        byte[] want = prefix.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(cs3)) {
+            for (java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zip.entries(); en.hasMoreElements();) {
+                java.util.zip.ZipEntry e = en.nextElement();
+                if (!e.getName().matches("classes\\d*\\.dex")) continue;
+                try (java.io.InputStream in = zip.getInputStream(e)) {
+                    java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[65536];
+                    for (int n; (n = in.read(buf)) > 0;) b.write(buf, 0, n);
+                    if (indexOf(b.toByteArray(), want) >= 0) return true;
+                }
+            }
+        } catch (java.io.IOException e) {
+            return false;
+        }
+        return false;
+    }
+
+    private static int indexOf(byte[] hay, byte[] needle) {
+        outer:
+        for (int i = 0; i + needle.length <= hay.length; i++) {
+            for (int j = 0; j < needle.length; j++) {
+                if (hay[i + j] != needle[j]) continue outer;
+            }
+            return i;
+        }
+        return -1;
     }
 
     static final class LoaderUi extends UiHost {
@@ -535,12 +577,17 @@ public final class Main {
             emit(event("dialog_closed", "dialog", id));
         }
 
+        /** Toasts and links shown: a settings call that shows only these has shown something. */
+        final java.util.concurrent.atomic.AtomicInteger others = new java.util.concurrent.atomic.AtomicInteger();
+
         @Override public void toast(CharSequence text, int duration) {
+            others.incrementAndGet();
             emit(event("toast", "text", String.valueOf(text), "long", duration != 0));
         }
 
         /** Only http(s) links reach here (Context.startActivity); the app shows them to the viewer. */
         @Override public void openUrl(String url) {
+            others.incrementAndGet();
             emit(event("open_url", "url", url));
         }
 
