@@ -407,6 +407,7 @@ public final class CompatTest {
         ui();
         settingsSheetViews();
         styledViews();
+        settingsWidgets();
         looper();
         bitmaps();
         deviceLoginSheet();
@@ -468,6 +469,86 @@ public final class CompatTest {
     }
 
     /** android.os.Looper/Handler: the main looper's thread, order by time then posting, removal, messages. */
+    /** What CineStream's settings screen (#66) uses: collapsible sections, text watchers, tints, animations. */
+    static void settingsWidgets() throws Exception {
+        HeadlessContext ctx = new HeadlessContext(new File(System.getProperty("java.io.tmpdir")), "widgets");
+        android.widget.LinearLayout root = new android.widget.LinearLayout(ctx);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        // A section: a clickable header row (title, count, arrow) that shows its body.
+        android.widget.LinearLayout header = new android.widget.LinearLayout(ctx);
+        android.widget.TextView title = new android.widget.TextView(ctx), count = new android.widget.TextView(ctx),
+                arrow = new android.widget.TextView(ctx);
+        title.setText("Providers");
+        count.setText(" 60 / 63 on ");
+        arrow.setText("\u25bc");
+        header.addView(new android.view.View(ctx));
+        header.addView(title);
+        header.addView(count);
+        header.addView(arrow);
+        final android.widget.EditText token = new android.widget.EditText(ctx);
+        token.setVisibility(android.view.View.GONE);
+        final String[] typed = {null};
+        token.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) { typed[0] = s.toString(); }
+        });
+        header.setOnClickListener(v -> {
+            token.setVisibility(android.view.View.VISIBLE);
+            arrow.setText("\u25b2");
+        });
+        android.widget.Switch sw = new android.widget.Switch(ctx);
+        sw.setText("Enabled");
+        sw.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFF00FF00));
+        root.addView(header);
+        root.addView(token);
+        root.addView(sw);
+        android.app.Dialog d = new android.app.Dialog(ctx);
+        d.setContentView(root);
+        d.getWindow().setLayout(-1, -2);
+        d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        d.show();
+        eq("clickable row described as a button", "{\"title\":null,\"cancelable\":true,\"view\":{\"key\":\"v0\",\"type\":\"column\",\"children\":["
+                + "{\"key\":\"v1\",\"type\":\"button\",\"text\":\"Providers  60 / 63 on  \u25bc\"},"
+                + "{\"key\":\"v7\",\"type\":\"switch\",\"text\":\"Enabled\",\"checked\":false}]}}",
+                MiniJson.encode(org.csweb.compat.ui.DialogProtocol.describe(d)));
+        org.csweb.compat.ui.DialogProtocol.answer(d, answer("{\"fields\":{\"v7\":true},\"click\":\"v1\"}"));
+        eq("keys after the row still answer", true, sw.isChecked());
+        String open = MiniJson.encode(org.csweb.compat.ui.DialogProtocol.describe(d));
+        eq("section opened", true, open.contains("\"Providers  60 / 63 on  \u25b2\"") && open.contains("\"key\":\"v6\",\"type\":\"text-field\""));
+        org.csweb.compat.ui.DialogProtocol.answer(d, answer("{\"fields\":{\"v6\":\"abc\"}}"));
+        eq("text watcher hears the typed answer", "abc", typed[0]);
+        eq("text stays editable", true, token.getText() instanceof android.text.Editable);
+
+        // Back through a dialog's own key handling cancels it, as on Android.
+        final boolean[] cancelled = {false};
+        d.setOnCancelListener(x -> cancelled[0] = true);
+        eq("back down handled", true, d.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK)));
+        eq("back up cancels", true, d.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK)) && cancelled[0] && !d.isShowing());
+
+        // animate(): the end values at once, the end action on the main thread afterwards.
+        final java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
+        final android.view.View card = new android.view.View(ctx);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> card.animate().alpha(0.5f).translationY(12f)
+                .setDuration(200).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(ended::countDown));
+        eq("end action ran", true, ended.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        eq("end values", "0.5 12.0", card.getAlpha() + " " + card.getTranslationY());
+        eq("decelerate", 0.75f, new android.view.animation.DecelerateInterpolator().getInterpolation(0.5f));
+
+        android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+        eq("dp to px", 2 * 16f, android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_DIP, 16, dm));
+        android.content.res.ColorStateList states = new android.content.res.ColorStateList(
+                new int[][] {{16842912 /* android.R.attr.state_checked */}, {}}, new int[] {1, 2});
+        eq("state colour", 1, states.getColorForState(new int[] {16842912 /* android.R.attr.state_checked */}, 0));
+        eq("default state colour", 2, states.getColorForState(new int[0], 0));
+        android.content.ClipboardManager clip = (android.content.ClipboardManager) ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+        clip.setPrimaryClip(android.content.ClipData.newPlainText("cookie", "a=b"));
+        eq("clipboard in the runtime", "a=b", clip.getPrimaryClip().getItemAt(0).coerceToText(ctx).toString());
+        eq("no soft keyboard", false, ((android.view.inputmethod.InputMethodManager) ctx.getSystemService(
+                android.content.Context.INPUT_METHOD_SERVICE)).showSoftInput(token, 0));
+        eq("no insets", android.graphics.Insets.NONE, android.view.WindowInsets.CONSUMED.getInsets(android.view.WindowInsets.Type.ime()));
+    }
+
     static void looper() throws Exception {
         android.os.Looper main = android.os.Looper.getMainLooper();
         eq("main looper is a singleton", true, main == android.os.Looper.getMainLooper());

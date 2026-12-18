@@ -111,7 +111,15 @@ public final class DialogProtocol {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("key", key(v, index));
         if (!v.isEnabled()) m.put("enabled", false);
-        if (v instanceof ViewGroup) {
+        if (v instanceof ViewGroup && v.hasOnClickListeners() && !hasControls((ViewGroup) v)) {
+            // A clickable row of labels (a section header that opens its section, a card): one button
+            // named by its text. Its views are counted as index() counts them, so later keys stay the same.
+            ViewGroup g = (ViewGroup) v;
+            StringBuilder text = new StringBuilder();
+            for (int i = 0; i < g.getChildCount(); i++) counter[0] += labelText(g.getChildAt(i), text);
+            m.put("type", "button");
+            m.put("text", text.length() == 0 ? (isBlank(v.getContentDescription()) ? "Button" : str(v.getContentDescription())) : text.toString());
+        } else if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             boolean row = v instanceof LinearLayout && ((LinearLayout) v).getOrientation() == LinearLayout.HORIZONTAL;
             m.put("type", row ? "row" : "column");
@@ -169,6 +177,32 @@ public final class DialogProtocol {
             m.put("type", "space");
         }
         return m;
+    }
+
+    /** An input, a button or anything else clickable inside a group, visible. */
+    private static boolean hasControls(ViewGroup g) {
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View c = g.getChildAt(i);
+            if (c.getVisibility() != View.VISIBLE) continue;
+            if (c instanceof EditText || c instanceof CompoundButton || c instanceof Button || c.hasOnClickListeners()) return true;
+            if (c instanceof ViewGroup && hasControls((ViewGroup) c)) return true;
+        }
+        return false;
+    }
+
+    /** Appends the visible text under `v` to `out` (two spaces apart); returns how many views index() counts there. */
+    private static int labelText(View v, StringBuilder out) {
+        int n = 1;
+        if (v.getVisibility() != View.VISIBLE) return n;
+        if (v instanceof TextView && !isBlank(((TextView) v).getText())) {
+            if (out.length() > 0) out.append("  ");
+            out.append(((TextView) v).getText().toString().trim());
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) n += labelText(g.getChildAt(i), out);
+        }
+        return n;
     }
 
     /** A label that may name the control before it: text only, not itself an input or a button. */
