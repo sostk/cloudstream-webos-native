@@ -1,10 +1,10 @@
-# Homebrew Channel submission (ready, not submitted)
+# Homebrew Channel submission (draft pull request webosbrew/apps-repo#425)
 
 `org.csweb.tv.yml` here lists the slim package. It goes to `packages/` of
 https://github.com/webosbrew/apps-repo by pull request, without its first two comment lines. It reads
 `org.csweb.tv.slim.manifest.json` of the latest release, which the Release workflow makes from 1.0.0 on.
 
-Checked 2026-12-18 with the repository's own tools, on the 1.0.0 slim package: `webosbrew-ipk-verify` 0.10.0 finds the
+Checked 2026-12-18 with the repository's own tools, on the 1.0.0 slim package and again on 1.1.0's: `webosbrew-ipk-verify` 0.10.0 finds the
 app's libraries on every firmware it knows (webOS 1.2 to 11.2). It checks what the app links to, not that it works there.
 
 ## Before submitting
@@ -20,6 +20,8 @@ app's libraries on every firmware it knows (webOS 1.2 to 11.2). It checks what t
 - [ ] The text below is true of what you did, and the boxes are ticked by you.
 
 ## Pull request
+
+The live text is the pull request's own; this is where it started.
 
 Title: `Add CSWeb TV (org.csweb.tv)`
 
