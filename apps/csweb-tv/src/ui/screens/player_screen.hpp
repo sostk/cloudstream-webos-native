@@ -157,6 +157,7 @@ class PlayerScreen : public wnk::ui::Screen {
     wnk::ui::View *bar_ = nullptr;         // all the controls, on their shade
     wnk::ui::Column *top_ = nullptr, *bottom_ = nullptr;
     bool controls_shown_ = true;
+    static constexpr float kToastAboveTimeline = 110;  // a toast's height and a gap
     wnk::ui::Smoothed controls_in_;        // 0..100, on their way in or out
     wnk::ui::Label *duration_ = nullptr;
     wnk::ui::Column *up_next_ = nullptr;

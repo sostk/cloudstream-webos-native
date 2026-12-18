@@ -253,6 +253,7 @@ void PlayerScreen::on_show(Ui &ui) {
 
 void PlayerScreen::on_hide(Ui &ui) {
     ui.set_clear_color(std::nullopt);
+    ui.set_toast_bottom(0);
     Screen::on_hide(ui);
 }
 
@@ -806,6 +807,11 @@ void PlayerScreen::update(Ui &ui, float dt) {
 
 void PlayerScreen::update_controls(bool visible, float dt) {
     controls_shown_ = visible;
+    // Toasts (the resize mode's name, a skipped intro) above the timeline while it shows, not on it.
+    if (Ui *u = ui(); u != nullptr && progress_ != nullptr) {
+        const float top = progress_->frame().y;
+        u->set_toast_bottom(visible && top > 0 ? u->canvas().h - top + kToastAboveTimeline : 0);
+    }
     controls_in_.rate = visible ? 18 : 11;
     controls_in_.target = visible ? 100 : 0;
     if (!controls_in_.settled()) controls_in_.step(dt);
