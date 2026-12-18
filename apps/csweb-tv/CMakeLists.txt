@@ -56,6 +56,7 @@ add_library(csweb_core STATIC
         src/library/library.cpp
         src/library/library_store.cpp
         src/player/scrub.cpp
+        src/player/video_fit.cpp
         src/plugins/load_hints.cpp
         src/plugins/settings_support.cpp
         src/plugins/dialog_image.cpp
@@ -85,7 +86,7 @@ add_library(csweb_core STATIC
 target_include_directories(csweb_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(csweb_core SYSTEM PUBLIC "${PROJECT_SOURCE_DIR}/third_party")
 find_package(ZLIB REQUIRED)  # runtime download (core/tar_gz.cpp); the firmware's libz.so.1, which FFmpeg needs too
-target_link_libraries(csweb_core PUBLIC wnk_storage wnk_logging wnk_net wnk_async Threads::Threads ZLIB::ZLIB)
+target_link_libraries(csweb_core PUBLIC wnk_core wnk_storage wnk_logging wnk_net wnk_async Threads::Threads ZLIB::ZLIB)
 # The package's id, for what must name it (the Starfish video plane, update checks).
 target_compile_definitions(csweb_core PUBLIC CSWEB_APP_ID="${CSWEB_APP_ID}")
 if (CSWEB_LEGACY)
@@ -147,7 +148,7 @@ endif ()
 
 # ---- tests (host) -----------------------------------------------------------------------------------
 if (WNK_BUILD_TESTS)
-    foreach (t sha256 zip_check repository runtime_types plugin_store runtime_client link_search episode_groups redact deep_link library home_pages dir_snapshot preferences provider_test profiles html_text http_url scrub suggestions cast_photos title_details settings_support load_hints dialog_image torrent proxy_pool proxy_rules core_dumps app_update runtime_install)
+    foreach (t sha256 zip_check repository runtime_types plugin_store runtime_client link_search episode_groups redact deep_link library home_pages dir_snapshot preferences provider_test profiles html_text http_url scrub video_fit suggestions cast_photos title_details settings_support load_hints dialog_image torrent proxy_pool proxy_rules core_dumps app_update runtime_install)
         add_executable(csweb_test_${t} tests/test_${t}.cpp)
         target_include_directories(csweb_test_${t} PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit")
         target_compile_definitions(csweb_test_${t} PRIVATE CSWEB_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
