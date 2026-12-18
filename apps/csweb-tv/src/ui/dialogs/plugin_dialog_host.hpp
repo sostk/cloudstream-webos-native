@@ -36,7 +36,8 @@ class PluginDialogHost {
     void show(wnk::ui::Ui &ui, const nlohmann::json &d);
     // The dialog's content (view tree, list, buttons) into its body; fields_ from it.
     void fill(wnk::ui::Dialog &dlg, const nlohmann::json &d, int id);
-    void build(wnk::ui::View &parent, const nlohmann::json &view, int dialog);
+    // `in_row`: `parent` is a row, where text takes the room its controls leave and wraps.
+    void build(wnk::ui::View &parent, const nlohmann::json &view, int dialog, bool in_row = false);
     void show_link(wnk::ui::Ui &ui, const std::string &url);
     void answer(int dialog, nlohmann::json extra);
     void close_current(wnk::ui::Ui &ui);

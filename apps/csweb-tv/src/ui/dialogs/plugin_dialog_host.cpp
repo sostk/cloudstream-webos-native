@@ -174,15 +174,30 @@ void PluginDialogHost::fill(Dialog &dlg, const json &d, int id) {
     }
 }
 
-void PluginDialogHost::build(View &parent, const json &v, int dialog) {
+namespace {
+constexpr float kRowSwitchWidth = 150;  // a switch with no text of its own, beside its label
+}  // namespace
+
+void PluginDialogHost::build(View &parent, const json &v, int dialog, bool in_row) {
     const std::string type = v.value("type", "");
     const std::string key = v.value("key", "");
     const bool enabled = bool_of(v, "enabled", true);
     if (type == "column" || type == "row") {
-        View *box = type == "row" ? static_cast<View *>(&parent.add<wnk::ui::Row>(12)) : &parent.add<Column>(12);
+        const bool row = type == "row";
+        View *box = row ? static_cast<View *>(&parent.add<wnk::ui::Row>(12)) : &parent.add<Column>(12);
+        // A row spans the dialog, and its first text (a setting's title and description, beside its
+        // switch or buttons, issue #66) takes what the controls leave and wraps there.
+        if (row) box->set_width(Dim::fill());
+        bool text_seen = false;
         if (auto c = v.find("children"); c != v.end() && c->is_array()) {
             for (const auto &child : *c) {
-                if (child.is_object()) build(*box, child, dialog);
+                if (!child.is_object()) continue;
+                build(*box, child, dialog, row);
+                const std::string t = child.value("type", "");
+                if (row && !text_seen && (t == "column" || t == "label") && !box->children().empty()) {
+                    box->children().back()->set_width(Dim::fill());
+                    text_seen = true;
+                }
             }
         }
     } else if (type == "label") {
@@ -209,7 +224,7 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog) {
         const bool password = v.value("input", "") == "password";
         style_field(f);
         f.set_password(password);
-        f.set_width(Dim::fixed(GlassDialog::kContentWidth));
+        f.set_width(in_row ? Dim::fill() : Dim::fixed(GlassDialog::kContentWidth));
         if (!password) f.set_text(text_of(v, "value"));
         else if (bool_of(v, "hasValue", false)) f.set_placeholder("(unchanged)");
         f.set_enabled(enabled);
@@ -224,14 +239,16 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog) {
         auto &t = parent.add<SheetRow>(text_of(v, "text"), "", [self](Ui &) { (*self)->set_box(!(*self)->checked()); });
         *self = &t;
         t.set_box(bool_of(v, "checked", false));
-        t.set_width(Dim::fixed(GlassDialog::kContentWidth));
+        t.set_width(in_row ? Dim::fill() : Dim::fixed(GlassDialog::kContentWidth));
         t.set_enabled(enabled);
         t.name = view_name(key);
         SheetRow *tp = &t;
         fields_.push_back({key, [tp] { return json(tp->checked()); }, {}});
     } else if ( type == "switch" || type == "toggle") {
         auto &t = parent.add<Toggle>(text_of(v, "text"), bool_of(v, "checked", false));
-        t.set_width(Dim::fixed(GlassDialog::kContentWidth));
+        // Beside its label in a row, only the switch; else a whole-width row of its own.
+        if (in_row) t.set_width(text_of(v, "text").empty() ? Dim::fixed(kRowSwitchWidth) : Dim::fill());
+        else t.set_width(Dim::fixed(GlassDialog::kContentWidth));
         t.set_enabled(enabled);
         t.name = view_name(key);
         Toggle *tp = &t;
