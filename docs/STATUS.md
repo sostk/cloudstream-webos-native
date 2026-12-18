@@ -148,6 +148,14 @@ Unmodified plugins on the LG C1, DNS over HTTPS on:
   to screen, Stretch, Zoom; per profile). PC, Sintel 1126x480 from the Internet Archive: 0,131 1920x818, then
   1920x1080, then -308,0 2535x1080. Not yet on the TV. NDL (fallback backend) cannot crop: Zoom there is cut to the
   screen.
+- Share logs (#62, #66, 2026-12-18): Settings → About → Share logs shows a QR code; a phone on the home network
+  downloads one text file of the app's logs (this run, the run before, both runtime logs, the last crash), every line
+  masked again. Served only while the dialog is open, at a 128-bit random path; anything else is 404. Without a network
+  address the dialog lists the latest warnings and errors. PC: QR read from the live screen, file fetched (200, 30 KB),
+  wrong or missing secret 404, no unmasked query values or cookies in it. TV: no firewall (INPUT policy ACCEPT), and a
+  listener in the root shell was reached from the PC; the app's own server is not yet tried there.
+- TV test of 1.0.2 interrupted (2026-12-18 13:05): the TV went to Active Standby while the search loaded, before
+  playback; not woken again. The Resize check on the TV is still to do.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
