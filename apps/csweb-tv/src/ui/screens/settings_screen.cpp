@@ -7,6 +7,7 @@
 #include "settings/preferences.hpp"
 #include "settings/proxy_rules.hpp"
 #include "ui/dialogs/clear_watch_history.hpp"
+#include "ui/dialogs/share_logs.hpp"
 #include "ui/dialogs/multi_select.hpp"
 #include "ui/theme/theme.hpp"
 #include "ui/widgets/glass_dialog.hpp"
@@ -303,6 +304,11 @@ SettingsScreen::SettingsScreen(app::Services &s) : MenuScreen("Settings"), s_(s)
     update_ = &about.add<ValueRow>("Check for updates", std::string("Version ") + CSWEB_VERSION,
                                   [this](Ui &ui) { check_for_updates(ui); });
     update_->name = "settings.check_updates";
+    // For a bug report: the logs to a phone on the home network (CloudStream: Settings → "Show logcat").
+    about.add<ValueRow>("Share logs", "For a bug report", [this](Ui &ui) {
+        std::string dir = s_.ctx->runtime_dir();
+        open_share_logs(ui, dir, CSWEB_VERSION);
+    }).name = "settings.share_logs";
     add_menu(*s_.router, SideMenu::Item::Settings);
     for (const auto &p : pages_->children()) style_form_rows(*p->children().front());
     show_category(0);

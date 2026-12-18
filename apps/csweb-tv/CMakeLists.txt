@@ -189,6 +189,7 @@ add_executable(csweb-tv
         src/app/application.cpp
         src/app/router.cpp
         src/ui/dialogs/clear_watch_history.cpp
+        src/ui/dialogs/share_logs.cpp
         src/ui/dialogs/multi_select.cpp
         src/ui/dialogs/plugin_dialog_host.cpp
         src/ui/screens/details_screen.cpp
