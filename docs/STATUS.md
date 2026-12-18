@@ -153,9 +153,12 @@ Unmodified plugins on the LG C1, DNS over HTTPS on:
   masked again. Served only while the dialog is open, at a 128-bit random path; anything else is 404. Without a network
   address the dialog lists the latest warnings and errors. PC: QR read from the live screen, file fetched (200, 30 KB),
   wrong or missing secret 404, no unmasked query values or cookies in it. TV: no firewall (INPUT policy ACCEPT), and a
-  listener in the root shell was reached from the PC; the app's own server is not yet tried there.
-- TV test of 1.0.2 interrupted (2026-12-18 13:05): the TV went to Active Standby while the search loaded, before
-  playback; not woken again. The Resize check on the TV is still to do.
+  listener in the root shell was reached from the PC; the app's own server works there (below).
+- TV test of 1.0.2 (2026-12-18, LG OLED65C1PTB, webOS 6.5.3, muted): a first try was interrupted when the TV went to
+  standby before playback. Second try, Starfish backend, Sintel 1126x480: Fit at 0,131 1920x818 (bars above and below),
+  Stretch at 0,0 1920x1080 with its toast, Zoom at -308,0 2535x1080 cropped by the TV, then back to Fit. Share logs:
+  QR read from the TV's screen, the file fetched from the PC at 192.168.50.33 (200, 72 KB, nothing unmasked), a wrong
+  secret 404, the port closed on Done. Small issue: the resize toast sits over the seek bar while the controls show.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
