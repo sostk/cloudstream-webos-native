@@ -159,6 +159,17 @@ Unmodified plugins on the LG C1, DNS over HTTPS on:
   Stretch at 0,0 1920x1080 with its toast, Zoom at -308,0 2535x1080 cropped by the TV, then back to Fit. Share logs:
   QR read from the TV's screen, the file fetched from the PC at 192.168.50.33 (200, 72 KB, nothing unmasked), a wrong
   secret 404, the port closed on Done. Small issue: the resize toast sits over the seek bar while the controls show.
+  Fixed the same day: toasts are raised above the timeline while the controls show (kit eed6f64).
+- CineStream's settings (#66, 2026-12-18): 67 Android methods were missing; the compat layer now has them (colour
+  states, drawables, insets, units, animate() that ends at once, key and touch events, a dialog's window, text
+  watchers, the keyboard service, a runtime-only clipboard, progress bars). Its settings open with all seven
+  sections; a clickable header row is described as a button, so sections open. Saving did nothing for any plugin
+  using CloudStream's setKey: CloudStreamApp.context was never set; it is now, as attachBaseContext sets it.
+  Service mode on the PC: a typed Febbox token staged, Save, kept under showbox_ui_token, shown as Saved when the
+  settings open again. In the app on the PC (Megix repo, CineStream v487): the dialog and a section render; rows
+  with text beside a switch or buttons fit (kit 7b87546 measures filling text at its real width). Not yet on the TV.
+- StreamPlay's settings (#62): built with Jetpack Compose, which the runtime cannot describe. They showed nothing and
+  the app said the plugin had no settings; the runtime now reports an unsupported Compose screen and the app says so.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
