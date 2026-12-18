@@ -33,6 +33,19 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class WebView extends ViewGroup {
+    /** onCreateWindow's message carries one: the plugin puts the new window's WebView in it. */
+    public class WebViewTransport {
+        private WebView webview;
+
+        public synchronized void setWebView(WebView webview) {
+            this.webview = webview;
+        }
+
+        public synchronized WebView getWebView() {
+            return webview;
+        }
+    }
+
     private static final String TAG = "WebView";
     private static final List<WebView> LIVE = new CopyOnWriteArrayList<>();
 
