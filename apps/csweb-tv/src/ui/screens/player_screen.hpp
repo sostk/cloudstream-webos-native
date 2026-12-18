@@ -21,6 +21,7 @@
 #include "player/link_priority.hpp"
 #include "player/media_factory.hpp"
 #include "player/subtitle_file.hpp"
+#include "player/video_fit.hpp"
 #include "settings/proxy_rules.hpp"
 #include "runtime/runtime_types.hpp"
 #include "ui/widgets/quality_badge.hpp"
@@ -84,6 +85,8 @@ class PlayerScreen : public wnk::ui::Screen {
     void open_subtitles(wnk::ui::Ui &ui);
     // CloudStream's Tracks dialog (player_select_tracks): the stream's video qualities, then its audio.
     void open_tracks(wnk::ui::Ui &ui);
+    void next_resize(wnk::ui::Ui &ui);  // CloudStream's resize button: Fit, Stretch, Zoom
+    void place_video();                 // the video's area for the mode and the picture's shape
     // Plays the current link again with `q` (automatic when empty), where it was.
     void set_quality(wnk::ui::Ui &ui, player::PinnedQuality q);
     void select_external_subtitle(wnk::ui::Ui &ui, size_t index, bool by_itself = false);
@@ -137,6 +140,8 @@ class PlayerScreen : public wnk::ui::Screen {
     bool held_pending_ = false;  // the decoder is still held by an earlier player: stop trying links
     bool ended_pending_ = false;  // the episode ended: play the next one
     bool resumed_ = false;        // the saved position was applied
+    player::Resize resize_ = player::Resize::Fit;
+    double video_aspect_ = 0;  // the playing picture's width over height, 0 until it is known
     double last_save_ms_ = 0;
     int64_t duration_us_ = wnk::media::kNoTime;
     PillButton *next_ = nullptr;

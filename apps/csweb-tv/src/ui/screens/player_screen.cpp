@@ -106,6 +106,7 @@ class ControlShade : public View {
 PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
     : Screen(target.title), s_(s), target_(std::move(target)) {
     name = "player";
+    resize_ = player::resize_from(s_.settings->get_int(player::kResizeMode, 0));  // DataStoreHelper.resizeMode
     // Controls, straight on the picture: the title at the top, the timeline and the buttons at the
     // bottom, each on a soft shade. Nothing is boxed in; only what has focus is filled.
     bar_ = &add<ControlShade>();
@@ -175,6 +176,7 @@ PlayerScreen::PlayerScreen(app::Services &s, app::PlayTarget target)
     tool("Sources", "link", "player.sources", [this](Ui &ui) { open_sources(ui); });
     tool("Subtitles", "subtitles", "player.subtitles", [this](Ui &ui) { open_subtitles(ui); });
     tool("Tracks", "audio", "player.tracks", [this](Ui &ui) { open_tracks(ui); });
+    tool("Resize", "aspect", "player.resize", [this](Ui &ui) { next_resize(ui); });
     // isThereEpisodes: more than one episode in the list.
     tool("Episodes", "episodes", "player.episodes", [this](Ui &ui) { open_episodes(ui); }).set_visible(target_.episodes.size() > 1);
     bar_->set_visible(false);
@@ -511,7 +513,8 @@ void PlayerScreen::open_link(Ui &ui, const runtime::Link &link, const std::strin
         if (to == PlayState::Ready) {
             if (playback_start_ms_ == 0 && this->ui()) playback_start_ms_ = this->ui()->now_ms();
             if (current_ < links_.size()) populate_quality_badges(links_[current_], &snap);
-            controller_->set_video_area({0, 0, 1920, 1080});
+            video_aspect_ = snap.format.video ? display_aspect_ratio(*snap.format.video) : 0;
+            place_video();
             variants_ = snap.info.video_variants;
             if (reopen_at_us_ != kNoTime) {
                 // Opened again for another quality: continue there (a live stream rejoins its edge).
@@ -563,7 +566,8 @@ void PlayerScreen::open_link(Ui &ui, const runtime::Link &link, const std::strin
         }
         show_controls();
     }));
-    controller_->set_video_area({0, 0, 1920, 1080});
+    video_aspect_ = 0;  // the screen until this link's picture is known
+    place_video();
     controller_->open(link.url);
     show_controls();
 }
@@ -992,6 +996,24 @@ std::string variant_name(const VideoVariant &v) {
     return name;
 }
 }  // namespace
+
+void PlayerScreen::place_video() {
+    if (!controller_) return;
+    const wnk::Rect area = player::video_area(resize_, video_aspect_, {0, 0, 1920, 1080});
+    controller_->set_video_area(area);
+    if (video_aspect_ > 0) {
+        WNK_LOGI(kCat, "player: picture %.3f:1, %s, at %.0f,%.0f %.0fx%.0f", video_aspect_, player::resize_name(resize_),
+                 area.x, area.y, area.w, area.h);
+    }
+}
+
+void PlayerScreen::next_resize(Ui &ui) {
+    // PlayerView.nextResize: the next mode, kept for the profile, named in a toast.
+    resize_ = player::next_resize(resize_);
+    s_.settings->set(player::kResizeMode, static_cast<int>(resize_));
+    place_video();
+    ui.toast(player::resize_name(resize_), 1500);
+}
 
 void PlayerScreen::open_tracks(Ui &ui) {
     if (!controller_) return;
