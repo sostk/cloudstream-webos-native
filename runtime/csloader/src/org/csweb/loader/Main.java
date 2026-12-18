@@ -202,6 +202,18 @@ public final class Main {
         } catch (Throwable t) {
             error("init:context", t);
         }
+        // CloudStreamApp.attachBaseContext: CloudStreamApp.context, which CloudStream's setKey / getKey
+        // (and so a plugin's saved settings) go through. Unset, they do nothing and say nothing.
+        try {
+            Class<?> app = Class.forName("com.lagradost.cloudstream3.CloudStreamApp");
+            Object instance = app.getConstructor().newInstance();
+            java.lang.reflect.Method attach = app.getDeclaredMethod("attachBaseContext", android.content.Context.class);
+            attach.setAccessible(true);
+            attach.invoke(instance, libraryContext);
+            cloudStreamApp = instance;
+        } catch (Throwable t) {
+            error("init:app-context", t);
+        }
         // CloudStream's OkHttpInitializer (androidx.startup): OkHttp's Android build reads its Public
         // Suffix List through the application context's assets; without it DnsOverHttps and cookie
         // domains fail ("Unable to load PublicSuffixDatabase.list resource").
@@ -271,6 +283,7 @@ public final class Main {
     }
 
     private static HeadlessContext libraryContext;
+    private static Object cloudStreamApp;  // CloudStreamApp, holding CloudStreamApp.context (a weak reference) through it
 
     /** Plugin constructors: shared; a constructor that sees CommonActivity.activity runs alone (construct). */
     private static final java.util.concurrent.locks.ReentrantReadWriteLock CONSTRUCTION =
