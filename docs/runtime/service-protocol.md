@@ -41,6 +41,8 @@ each request ends with exactly one `{"event":"done","id":…,"ok":…}`; nothing
 Operations name a `provider`, a `plugin` (its only provider; useful because a plugin's settings may
 rename its provider), or both when two plugins register the same provider name. Optional
 `timeout` (seconds, default 120; 600 for `settings`) cancels a request that runs too long (`Timeout`).
+Each answer to one of the request's dialogs restarts it, so a settings request is cut off only after 600 s
+without an answer. A request cut off emits `dialog_closed` for each dialog it still showed, before its error.
 End of input acts as `shutdown`, and dialogs still waiting for an answer end with `EndOfInput`.
 
 ## Ordering and concurrency

@@ -607,6 +607,19 @@ public final class Main {
         synchronized int id(android.app.Dialog d) {
             return ids.get(d);
         }
+
+        /** Stops tracking the showing dialogs of a request that was cut off; their ids, for the app. */
+        synchronized List<Integer> abandon(String owner) {
+            List<Integer> gone = new ArrayList<>();
+            for (java.util.Iterator<android.app.Dialog> it = showing.iterator(); it.hasNext(); ) {
+                android.app.Dialog d = it.next();
+                if (owner.equals(owners.get(d))) {
+                    gone.add(ids.get(d));
+                    it.remove();
+                }
+            }
+            return gone;
+        }
     }
 
     /** One-shot mode (--ui stdin): stdin lines, read by a thread of their own so waiting can time out. */

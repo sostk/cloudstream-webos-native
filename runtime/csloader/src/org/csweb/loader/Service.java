@@ -46,7 +46,18 @@ final class Service {
     private static final class Running {
         final AtomicBoolean finished = new AtomicBoolean();
         volatile Thread thread;
+        long timeoutSeconds;
+        java.util.concurrent.ScheduledFuture<?> timer;
+
+        /** (Re)starts the request's time limit. */
+        synchronized void arm(String id) {
+            if (timer != null) timer.cancel(false);
+            timer = timers.schedule(() -> cancel(id, "timeout"), timeoutSeconds, TimeUnit.SECONDS);
+        }
     }
+
+    /** Request time limits (Running.arm). */
+    private static ScheduledExecutorService timers;
 
     private Service() {}
 
@@ -64,7 +75,7 @@ final class Service {
         // Plugins load in parallel, as CloudStream's PluginManager does (amap): one slow plugin (its own
         // network requests in load()) no longer holds up the others.
         ExecutorService loads = Executors.newFixedThreadPool(loadWorkers, daemon("csweb-load"));
-        ScheduledExecutorService timers = Executors.newSingleThreadScheduledExecutor(daemon("csweb-timer"));
+        timers = Executors.newSingleThreadScheduledExecutor(daemon("csweb-timer"));
         Future<?> lastAdmin = null;
         List<Future<?>> opsSinceAdmin = new ArrayList<>();    // ops and loads an unload/shutdown waits for
         List<Future<?>> loadsSinceAdmin = new ArrayList<>();  // loads an op for a missing provider waits for
@@ -162,8 +173,10 @@ final class Service {
                     execute(id, op, p, r);
                 }));
             }
-            int seconds = Integer.parseInt(p.getOrDefault("timeout", op.equals("settings") ? "600" : "120"));
-            timers.schedule(() -> cancel(id, "timeout"), seconds, TimeUnit.SECONDS);
+            // A settings request's limit restarts with every answer (nextAnswer): only a plugin that stopped
+            // responding is cut off, not a viewer still working through its settings.
+            r.timeoutSeconds = Integer.parseInt(p.getOrDefault("timeout", op.equals("settings") ? "600" : "120"));
+            r.arm(id);
         }
     }
 
@@ -343,6 +356,10 @@ final class Service {
         if (r.finished.compareAndSet(false, true)) {
             Main.ENDED.add(id);  // removed when its thread finishes (or skips) the request
             running.remove(id);
+            // Its dialogs are gone for the app too: nothing answers them any more.
+            for (int dialog : ((Main.LoaderUi) UiHost.get("dialogs")).abandon(id)) {
+                Main.emit(Main.event("dialog_closed", "dialog", dialog));
+            }
             Main.emit(Main.event("error", "id", id, "stage", why, "type", why.equals("timeout") ? "Timeout" : "Cancelled",
                     "message", why.equals("timeout") ? "request did not finish in time" : "cancelled by the app"));
             Main.emit(Main.event("done", "id", id, "ok", false));
@@ -360,7 +377,12 @@ final class Service {
         while (true) {
             long left = end - System.currentTimeMillis();
             Map<String, Object> a = q.poll(Math.max(0, Math.min(left, 500)), TimeUnit.MILLISECONDS);
-            if (a != null) return a;
+            if (a != null) {
+                String owner = Main.REQUEST.get();
+                Running r = owner == null ? null : running.get(owner);
+                if (r != null && !r.finished.get()) r.arm(owner);
+                return a;
+            }
             if (inputClosed) return null;
             if (System.currentTimeMillis() >= end) return Main.NO_ANSWER_YET;
         }
