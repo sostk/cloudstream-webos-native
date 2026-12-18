@@ -131,6 +131,14 @@ TEST("drm_links") {
     REQUIRE(packed.size() == 2);
     CHECK_EQ(packed.at("feedf00deedeadbeeff0baadf00dd00d"), std::string("00112233445566778899aabbccddeeff"));
     CHECK_EQ(packed.at("112233445566778899aabbccddeeff00"), std::string("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"));
+    // Or packed into `kid` (LiveTGTV + M3U PLAYER v8's JioTV channels, issue #66):
+    // kid0"},{"kty":"oct","k":"k1","kid":"kid1 with key = k0.
+    ck.drm->key = "ABEiM0RVZneImaq7zN3u_w";
+    ck.drm->kid = "_u3wDe7erb7v8Lqt8A3QDQ\"},{\"kty\":\"oct\",\"k\":\"7u7u7u7u7u7u7u7u7u7u7g\",\"kid\":\"ESIzRFVmd4iZqrvM3e7_AA";
+    const auto in_kid = clearkey_keys(ck);
+    REQUIRE(in_kid.size() == 2);
+    CHECK_EQ(in_kid.at("feedf00deedeadbeeff0baadf00dd00d"), std::string("00112233445566778899aabbccddeeff"));
+    CHECK_EQ(in_kid.at("112233445566778899aabbccddeeff00"), std::string("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"));
     ck.drm->key = "not a key";
     CHECK(clearkey_keys(ck).empty());
     Link wv = link("wv", 1080, "DASH", "https://h/m.mpd");
