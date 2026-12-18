@@ -140,7 +140,9 @@ Unmodified plugins on the LG C1, DNS over HTTPS on:
   leaves the focus on the side menu; the Internet Archive's descriptions show their HTML tags.
 - Fixed after that run (PC, real app with the official plugins): a repository page starts in its plugin list once it loads;
   plots and episode descriptions are shown as CloudStream's fromHtml shows them (Big Buck Bunny 4K: no tags); the kit draws an
-  empty line empty instead of a missing-glyph box (kit 757374c). Not yet on the TV.
+  empty line empty instead of a missing-glyph box (kit 757374c). On the LG C1 the same day (full package, 1.0.1 from 1325e48):
+  the repository page's focus went to its first plugin once the list loaded; Big Buck Bunny 4K shows its description without tags
+  or boxes, in two paragraphs under Read more. No crash.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
