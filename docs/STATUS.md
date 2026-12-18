@@ -167,7 +167,13 @@ Unmodified plugins on the LG C1, DNS over HTTPS on:
   using CloudStream's setKey: CloudStreamApp.context was never set; it is now, as attachBaseContext sets it.
   Service mode on the PC: a typed Febbox token staged, Save, kept under showbox_ui_token, shown as Saved when the
   settings open again. In the app on the PC (Megix repo, CineStream v487): the dialog and a section render; rows
-  with text beside a switch or buttons fit (kit 7b87546 measures filling text at its real width). Not yet on the TV.
+  with text beside a switch or buttons fit (kit 7b87546 measures filling text at its real width). On the TV
+  (2026-12-18, LG C1, 1.0.2 test build with CI's runtime, muted): Megix repo added by cloudstreamrepo:// link,
+  CineStream v487 installed (loaded in 508 ms); its settings opened, API Tokens expanded, a dummy token typed with
+  the TV's keyboard, staged ("Staged — tap outer Save to apply"), saved, shown as Saved on reopening, then cleared
+  and saved again (key gone from the preferences file). Found there: a settings window left open past the 600 s
+  limit stayed on screen with nothing answering it; the limit now restarts with every answer and a request cut
+  off closes its windows (be4d624, 790a520), checked on the PC with an 8 s limit, not yet on the TV.
 - StreamPlay's settings (#62): built with Jetpack Compose, which the runtime cannot describe. They showed nothing and
   the app said the plugin had no settings; the runtime now reports an unsupported Compose screen and the app says so.
 
