@@ -126,4 +126,43 @@ public class Dialog implements DialogInterface {
     public void hide() {
         dismiss();
     }
+
+    private android.view.Window window;
+    private OnKeyListener onKey;
+
+    /** A window that keeps what is set on it; the native app shows the dialog as its own card. */
+    public android.view.Window getWindow() {
+        if (window == null) window = new android.view.Window();
+        return window;
+    }
+
+    public void setOnKeyListener(OnKeyListener listener) {
+        onKey = listener;
+    }
+
+    /**
+     * As Android's: the key listener, then onKeyDown / onKeyUp, where Back cancels a cancelable dialog.
+     * The remote is the native app's, so only plugin code calls this (an override calling super).
+     */
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (onKey != null && onKey.onKey(this, event.getKeyCode(), event)) return true;
+        return event.getAction() == android.view.KeyEvent.ACTION_DOWN ? onKeyDown(event.getKeyCode(), event)
+                : event.getAction() == android.view.KeyEvent.ACTION_UP && onKeyUp(event.getKeyCode(), event);
+    }
+
+    public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+        return keyCode == android.view.KeyEvent.KEYCODE_BACK || keyCode == android.view.KeyEvent.KEYCODE_ESCAPE;
+    }
+
+    public boolean onKeyUp(int keyCode, android.view.KeyEvent event) {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK || keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
+            onBackPressed();
+            return true;
+        }
+        return false;
+    }
+
+    public void onBackPressed() {
+        if (cancelable) cancel();
+    }
 }

@@ -26,6 +26,10 @@ public interface DialogInterface {
         void onDismiss(DialogInterface dialog);
     }
 
+    interface OnKeyListener {
+        boolean onKey(DialogInterface dialog, int keyCode, android.view.KeyEvent event);
+    }
+
     interface OnShowListener {
         void onShow(DialogInterface dialog);
     }
