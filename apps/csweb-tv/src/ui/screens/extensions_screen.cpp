@@ -321,18 +321,21 @@ void RepositoryScreen::open_settings(Ui &ui, const plugins::InstalledPlugin &p) 
     // plugin is loaded again so what it saved takes effect.
     auto opened = std::make_shared<bool>(false);
     auto none = std::make_shared<bool>(false);  // the plugin has no settings (openSettings is null)
+    auto unshown = std::make_shared<std::string>();  // why its settings showed nothing ("compose", ...)
     const std::string id = p.id;
     s_.runtime->request({{"op", "settings"}, {"plugin", s_.plugins->plugin_path(p.id)}},
-                        [opened, none](const nlohmann::json &e) {
+                        [opened, none, unshown](const nlohmann::json &e) {
                             const std::string ev = e.value("event", "");
                             if (ev == "dialog") *opened = true;
                             if (ev == "settings" && e.value("available", false)) *opened = true;
                             if (ev == "unsupported" && e.value("stage", "") == "settings" &&
                                 e.value("api", "").find("has no settings") != std::string::npos) {
                                 *none = true;
+                            } else if (ev == "unsupported" && e.value("stage", "") == "settings") {
+                                *unshown = e.value("reason", "nothing-shown");
                             }
                         },
-                        core::guarded(life_.weak(), [this, opened, none, id](bool ok, const std::string &error) {
+                        core::guarded(life_.weak(), [this, opened, none, unshown, id](bool ok, const std::string &error) {
                             Ui *u = this->ui();
                             WNK_LOGI(kCat, "plugin settings ended: %s%s", ok ? "ok" : "failed: ",
                                      ok ? "" : *none ? "no settings" : error.c_str());
@@ -341,6 +344,11 @@ void RepositoryScreen::open_settings(Ui &ui, const plugins::InstalledPlugin &p) 
                             }
                             if (*none) {
                                 if (u) u->toast("This plugin has no settings.");
+                                return;
+                            }
+                            if (!unshown->empty()) {
+                                WNK_LOGW(kCat, "plugin settings: unsupported (%s)", unshown->c_str());
+                                if (u) u->toast(plugins::settings_unshown_message(*unshown), 5000);
                                 return;
                             }
                             if (!ok && u) u->toast(plugins::settings_failure_message(error), 5000);

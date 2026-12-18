@@ -25,4 +25,12 @@ std::string settings_failure_message(const std::string &error) {
     return "Settings: " + (error.empty() ? std::string("the plugin's settings failed") : error);
 }
 
+std::string settings_unshown_message(const std::string &reason) {
+    if (reason == "compose") {
+        return "This plugin's settings are built with Jetpack Compose, which CSWeb TV cannot show yet. "
+               "The plugin itself still works.";
+    }
+    return "This plugin's settings showed nothing CSWeb TV can display. The plugin itself still works.";
+}
+
 }  // namespace csweb::plugins

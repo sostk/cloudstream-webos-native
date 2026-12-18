@@ -19,4 +19,8 @@ bool settings_need_activity(const std::string &error);
 // The toast for a failed settings button.
 std::string settings_failure_message(const std::string &error);
 
+// The toast when the settings ran but showed nothing the app can display: the runtime's "unsupported"
+// event's reason ("compose": a Jetpack Compose screen; anything else: nothing shown).
+std::string settings_unshown_message(const std::string &reason);
+
 }  // namespace csweb::plugins

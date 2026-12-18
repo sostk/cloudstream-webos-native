@@ -22,3 +22,10 @@ TEST("other settings failures keep their message") {
     CHECK_EQ(settings_failure_message("timeout"), std::string("Settings: timeout"));
     CHECK_EQ(settings_failure_message(""), std::string("Settings: the plugin's settings failed"));
 }
+
+TEST("settings that show nothing say why, not that there are none") {
+    using csweb::plugins::settings_unshown_message;
+    CHECK(settings_unshown_message("compose").find("Jetpack Compose") != std::string::npos);
+    CHECK(settings_unshown_message("nothing-shown").find("showed nothing") != std::string::npos);
+    CHECK(settings_unshown_message("compose").find("no settings") == std::string::npos);
+}
