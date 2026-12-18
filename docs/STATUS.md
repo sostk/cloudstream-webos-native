@@ -143,6 +143,11 @@ Unmodified plugins on the LG C1, DNS over HTTPS on:
   empty line empty instead of a missing-glyph box (kit 757374c). On the LG C1 the same day (full package, 1.0.1 from 1325e48):
   the repository page's focus went to its first plugin once the list loaded; Big Buck Bunny 4K shows its description without tags
   or boxes, in two paragraphs under Read more. No crash.
+- Films kept their shape (#61, 2026-12-18): every video was given the whole screen, so anything not 16:9 was stretched.
+  The picture is now fitted by its shape (kit 1aaaf5a reads the pixel shape too), with CloudStream's Resize button (Fit
+  to screen, Stretch, Zoom; per profile). PC, Sintel 1126x480 from the Internet Archive: 0,131 1920x818, then
+  1920x1080, then -308,0 2535x1080. Not yet on the TV. NDL (fallback backend) cannot crop: Zoom there is cut to the
+  screen.
 
 ## New hero and side menu (2026-12-16)
 From the approved mockup (docs/design/redesign/home). The hero's artwork runs from edge to edge behind the menu
