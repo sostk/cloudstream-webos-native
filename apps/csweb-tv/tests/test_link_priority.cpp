@@ -53,7 +53,7 @@ TEST("dolby_tag_detection") {
     CHECK(!is_dolby_atmos(link("Movie 4K 5.1", 2160)));
 
     Link audio_atmos = link("Movie 1080p", 1080);
-    audio_atmos.audio_tracks.push_back({.url = "https://h/stream_atmos.m4a"});
+    audio_atmos.audio_tracks.push_back({.url = "https://h/stream_atmos.m4a", .headers = {}});
     CHECK(is_dolby_atmos(audio_atmos));
 }
 
