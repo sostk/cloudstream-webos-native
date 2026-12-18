@@ -20,6 +20,10 @@ TEST("other settings failures keep their message") {
     CHECK(!settings_need_activity("Unable to resolve host \"example.com\""));
     CHECK(!settings_need_activity("android.app.Activity"));  // named, but not a cast or null failure
     CHECK_EQ(settings_failure_message("timeout"), std::string("Settings: timeout"));
+}
+
+TEST("settings closed by the runtime's time limit say so") {
+    CHECK(settings_failure_message("request did not finish in time").find("Open them again") != std::string::npos);
     CHECK_EQ(settings_failure_message(""), std::string("Settings: the plugin's settings failed"));
 }
 

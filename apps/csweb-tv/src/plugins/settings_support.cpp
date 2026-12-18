@@ -22,6 +22,11 @@ std::string settings_failure_message(const std::string &error) {
         return "This plugin's settings are an Android screen, which CSWeb TV cannot show yet. "
                "The plugin itself still works.";
     }
+    if (error == "request did not finish in time") {
+        // The runtime's limit: 10 minutes without an answer, or a plugin that stopped responding. Its
+        // dialog has been closed.
+        return "The plugin's settings were closed after 10 minutes without a reply. Open them again to continue.";
+    }
     return "Settings: " + (error.empty() ? std::string("the plugin's settings failed") : error);
 }
 
