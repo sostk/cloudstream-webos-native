@@ -3,4 +3,6 @@ package android.view;
 
 public interface ViewParent {
     ViewParent getParent();
+
+    void requestChildFocus(View child, View focused);
 }

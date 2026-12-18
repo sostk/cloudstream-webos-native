@@ -203,9 +203,68 @@ public class View {
         return alpha;
     }
 
-    public void setScaleX(float scale) {}
+    private float scaleX = 1f, scaleY = 1f, translationX, translationY;
+    private boolean focusableInTouchMode;
+    private ViewPropertyAnimator animator;
+    private OnApplyWindowInsetsListener insetsListener;
 
-    public void setScaleY(float scale) {}
+    public interface OnApplyWindowInsetsListener {
+        WindowInsets onApplyWindowInsets(View v, WindowInsets insets);
+    }
+
+    // Scale and translation are kept, never drawn (as the background and alpha).
+    public void setScaleX(float scale) { scaleX = scale; }
+    public void setScaleY(float scale) { scaleY = scale; }
+    public float getScaleX() { return scaleX; }
+    public float getScaleY() { return scaleY; }
+    public void setTranslationX(float x) { translationX = x; }
+    public void setTranslationY(float y) { translationY = y; }
+    public float getTranslationX() { return translationX; }
+    public float getTranslationY() { return translationY; }
+
+    /** Ends at once: see ViewPropertyAnimator. */
+    public ViewPropertyAnimator animate() {
+        if (animator == null) animator = new ViewPropertyAnimator(this);
+        return animator;
+    }
+
+    /** Drawing order only, and nothing is drawn: the dialog keeps its views in the order they were added. */
+    public void bringToFront() {}
+
+    public void setFocusableInTouchMode(boolean focusable) {
+        focusableInTouchMode = focusable;
+        if (focusable) this.focusable = true;
+    }
+
+    public boolean isFocusableInTouchMode() {
+        return focusableInTouchMode;
+    }
+
+    public void setScrollbarFadingEnabled(boolean fadeScrollbars) {}
+
+    public void setVerticalScrollBarEnabled(boolean enabled) {}
+
+    public void setHorizontalScrollBarEnabled(boolean enabled) {}
+
+    /** Kept, never called: no window insets reach the headless runtime's views. */
+    public void setOnApplyWindowInsetsListener(OnApplyWindowInsetsListener l) {
+        insetsListener = l;
+    }
+
+    /** Nothing is laid out: every view is 0 by 0, as an Android view before its first layout. */
+    public final int getWidth() { return 0; }
+    public final int getHeight() { return 0; }
+    public final int getMeasuredWidth() { return 0; }
+    public final int getMeasuredHeight() { return 0; }
+
+    /** No touch input reaches the headless runtime; a synthetic event is not handled. */
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        return false;
+    }
+
+    public boolean onTouchEvent(MotionEvent event) {
+        return false;
+    }
 
     public void setElevation(float elevation) {}
 

@@ -62,6 +62,23 @@ public abstract class ViewGroup extends View implements ViewParent {
 
     private final List<View> children = new ArrayList<>();
 
+    public static final int FOCUS_BEFORE_DESCENDANTS = 0x20000, FOCUS_AFTER_DESCENDANTS = 0x40000,
+            FOCUS_BLOCK_DESCENDANTS = 0x60000;
+    private int descendantFocusability = FOCUS_BEFORE_DESCENDANTS;
+
+    /** Kept: the native app moves focus through its own views. */
+    public void setDescendantFocusability(int focusability) {
+        descendantFocusability = focusability;
+    }
+
+    public int getDescendantFocusability() {
+        return descendantFocusability;
+    }
+
+    /** Focus is the native app's; a ScrollView here has nothing to scroll into view. */
+    @Override
+    public void requestChildFocus(View child, View focused) {}
+
     public ViewGroup(Context context) {
         super(context);
     }
