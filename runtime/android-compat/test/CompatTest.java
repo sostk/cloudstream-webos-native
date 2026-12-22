@@ -416,6 +416,7 @@ public final class CompatTest {
         textLayout();
         viewState();
         sizes();
+        deviceSettings();
         looper();
         bitmaps();
         deviceLoginSheet();
@@ -605,6 +606,18 @@ public final class CompatTest {
         eq("bundle size", a, b.getSize("s"));
         eq("bundle sizef", 1.5f, b.getSizeF("f").getWidth());
         eq("bundle size missing", null, b.getSize("f"));
+    }
+
+    /** Device settings: nothing set, so reads with a default give it and others throw, as on Android. */
+    static void deviceSettings() {
+        eq("animation scale", 1f, android.provider.Settings.Global.getFloat(null, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f));
+        boolean threw = false;
+        try { android.provider.Settings.System.getInt(null, android.provider.Settings.System.TEXT_SHOW_PASSWORD); }
+        catch (android.provider.Settings.SettingNotFoundException e) { threw = true; }
+        eq("unset setting", true, threw);
+        eq("setting uri", "content://settings/global/animator_duration_scale",
+                String.valueOf(android.provider.Settings.Global.getUriFor("animator_duration_scale")));
+        eq("settings read-only", false, android.provider.Settings.Global.putInt(null, "x", 1));
     }
 
     static void viewState() throws Exception {
