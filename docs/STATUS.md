@@ -68,10 +68,14 @@ on the PC; not yet run on the TV.
   link, CineStream installed from it): settings focusable 0.44 s after OK (plugin 0.25 s), focus moves in
   4 to 12 ms, Active Catalogs expands in 20 ms, Providers (63 rows, 1,862 views) in 67 ms at 60 frames a
   second (worst 34 ms); Back cancels and closes in 0.2 s. Nothing was saved.
+- Plugin settings looked uneven (buttons as wide as their text, switches out of line, titles as plain text): the
+  runtime kept the plugins' widths and text sizes but did not send them, and the app guessed. Now sent and used
+  (2026-12-23), and drawn as one set of rows (docs/runtime/dialog-protocol.md, Layout). Seen in the app on the
+  PC with unmodified CineStream v487, StreamPlay v766, PlayFy, Cricify and SubscriptionManager. Not yet on the TV.
 - Not done: scrolling long Compose lists that compose only what is visible (LazyColumn: the TV app scrolls its
   own copy of what was composed; none of StreamPlay v766's 16 pages has one: each scrolls a column whose
   items are all composed, up to 80 on Provider Toggles, checked on the PC 2026-12-22), typing into StreamPlay's read-only text boxes (the plugin's choice; how it
-  takes text on Android TV is not known), the stats rows (value and caption drawn far apart).
+  takes text on Android TV is not known).
 
 ## Redesign (2026-12-16)
 The whole interface was redrawn to the approved mockups (docs/design/redesign/, dark theme): side menu,
