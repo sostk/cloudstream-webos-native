@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Runtime tests: a theme with a parent chain, a theme attribute naming a style, a ?attr reference. -->
+<resources>
+    <attr name="cardStyle" format="reference" />
+    <attr name="cardColor" format="color" />
+    <style name="ConformanceBase">
+        <item name="android:textSize">12sp</item>
+        <item name="cardColor">@color/accent</item>
+        <item name="android:textColor">#FF000000</item>
+    </style>
+    <style name="ConformanceTheme" parent="ConformanceBase">
+        <item name="android:textSize">20sp</item>
+        <item name="cardStyle">@style/ConformanceCard</item>
+    </style>
+    <style name="ConformanceCard">
+        <item name="android:textColor">?attr/cardColor</item>
+        <item name="android:minHeight">@dimen/padding</item>
+    </style>
+</resources>

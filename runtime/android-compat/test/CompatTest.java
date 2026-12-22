@@ -412,6 +412,9 @@ public final class CompatTest {
         settingsSheetViews();
         styledViews();
         settingsWidgets();
+        themesAndLayouts();
+        textLayout();
+        viewState();
         looper();
         bitmaps();
         deviceLoginSheet();
@@ -428,6 +431,216 @@ public final class CompatTest {
         tlsSessions();  // last: it changes the JVM's provider list
         System.out.println("compat tests: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
+    }
+
+    /** A context with a plugin's resources and a theme from them (as AppCompat's ContextThemeWrapper). */
+    static final class ThemedContext extends android.view.ContextThemeWrapper {
+        private final android.content.res.Resources resources;
+
+        ThemedContext(android.content.Context base, android.content.res.Resources resources, int theme) {
+            super(base, 0);
+            this.resources = resources;
+            setTheme(theme);
+        }
+
+        @Override public android.content.res.Resources getResources() { return resources; }
+    }
+
+    /**
+     * Themes, styled attributes, colour lists and layouts from the conformance plugin's compiled
+     * resources (styles.xml, color/state_text.xml, layout/wrapper.xml, layout/custom.xml).
+     */
+    static void themesAndLayouts() throws Exception {
+        java.io.File cs3 = new java.io.File(System.getProperty("conformance", ""));
+        if (!cs3.isFile()) {
+            System.out.println("SKIP themes: conformance plugin not built");
+            return;
+        }
+        android.content.res.AssetManager am = android.content.res.AssetManager.class.getDeclaredConstructor().newInstance();
+        am.getClass().getMethod("addAssetPath", String.class).invoke(am, cs3.getPath());
+        android.content.res.Resources sys = android.content.res.Resources.getSystem();
+        android.content.res.Resources r = new android.content.res.Resources(am, sys.getDisplayMetrics(), sys.getConfiguration());
+        String pkg = "org.csweb.conformance";
+        float density = r.getDisplayMetrics().density;
+        int textSize = 0x01010095, textColor = 0x01010098, minHeight = 0x01010140;
+        int cardColor = r.getIdentifier("cardColor", "attr", pkg), cardStyle = r.getIdentifier("cardStyle", "attr", pkg);
+        int accent = r.getColor(r.getIdentifier("accent", "color", pkg));
+        int themeId = r.getIdentifier("ConformanceTheme", "style", pkg);
+
+        android.content.res.Resources.Theme theme = r.newTheme();
+        theme.applyStyle(themeId, true);
+        android.content.res.TypedArray a = theme.obtainStyledAttributes(new int[] {textSize, cardColor, minHeight});
+        eq("theme: the child's value wins", Math.round(20 * density), a.getDimensionPixelSize(0, -1));
+        eq("theme: the parent's value", accent, a.getColor(1, 0));
+        eq("theme: unset attribute", false, a.hasValue(2));
+        eq("theme: unset gives the default", 7, a.getDimensionPixelSize(2, 7));
+        a.recycle();
+        android.util.TypedValue tv = new android.util.TypedValue();
+        eq("resolveAttribute found", true, theme.resolveAttribute(cardStyle, tv, true));
+        eq("resolveAttribute: a style stays a reference", r.getIdentifier("ConformanceCard", "style", pkg), tv.data);
+        eq("resolveAttribute unknown", false, theme.resolveAttribute(minHeight, tv, true));
+
+        // defStyleAttr: the style the theme names; its ?attr/cardColor is looked up in the theme
+        a = theme.obtainStyledAttributes(null, new int[] {textColor, minHeight, textSize}, cardStyle, 0);
+        eq("defStyleAttr: ?attr through the theme", accent, a.getColor(0, 0));
+        eq("defStyleAttr: the style's dimension", Math.round(16 * density), a.getDimensionPixelSize(1, -1));
+        eq("defStyleAttr: else the theme", Math.round(20 * density), a.getDimensionPixelSize(2, -1));
+        a.recycle();
+        android.content.res.Resources.Theme copy = r.newTheme();
+        copy.setTo(theme);
+        eq("setTo copies", true, copy.resolveAttribute(cardStyle, tv, false));
+
+        android.content.res.ColorStateList states = r.getColorStateList(r.getIdentifier("state_text", "color", pkg), theme);
+        eq("selector: enabled", 0xFF102030, states.getColorForState(new int[] {0x0101009e}, 0));
+        eq("selector: disabled, with alpha", 0x802F8F5B, states.getColorForState(new int[0], 0));
+        eq("selector: default is the stateless entry", 0xFF102030, states.getDefaultColor());
+
+        HeadlessContext base = new HeadlessContext(Files.createTempDirectory("themes").toFile(), "themes");
+        ThemedContext ctx = new ThemedContext(base, r, themeId);
+        android.widget.TextView styled = new android.widget.TextView(ctx);
+        styled.setTextColor(states);
+        styled.setEnabled(false);
+        eq("text colour follows the view's state", 0x802F8F5B, styled.getCurrentTextColor());
+        styled.setEnabled(true);
+        eq("and back", 0xFF102030, styled.getCurrentTextColor());
+
+        android.view.ViewGroup wrapper = (android.view.ViewGroup) android.view.LayoutInflater.from(ctx)
+                .inflate(r.getIdentifier("wrapper", "layout", pkg), null);
+        eq("include: children", 2, wrapper.getChildCount());
+        android.view.View included = wrapper.findViewById(r.getIdentifier("included", "id", pkg));
+        eq("include: its id on the included root", android.widget.LinearLayout.class, included == null ? null : included.getClass());
+        eq("include: the layout's own views", true, included != null && included.findViewById(r.getIdentifier("name_field", "id", pkg)) != null);
+        eq("include: its size", android.view.ViewGroup.LayoutParams.MATCH_PARENT, included.getLayoutParams().width);
+        android.view.View footer = wrapper.findViewById(r.getIdentifier("footer", "id", pkg));
+        android.widget.FrameLayout.LayoutParams fp = (android.widget.FrameLayout.LayoutParams) footer.getLayoutParams();
+        eq("layout params from XML", Math.round(40 * density) + " " + Math.round(16 * density) + " 80",
+                fp.height + " " + fp.topMargin + " " + fp.gravity);
+        eq("inflater: one per context", android.view.LayoutInflater.from(ctx), android.view.LayoutInflater.from(ctx));
+
+        android.view.ViewGroup custom = (android.view.ViewGroup) android.view.LayoutInflater.from(ctx)
+                .inflate(r.getIdentifier("custom", "layout", pkg), null);
+        android.view.View surface = custom.findViewById(r.getIdentifier("surface", "id", pkg));
+        eq("reflected view class", android.view.SurfaceView.class, surface == null ? null : surface.getClass());
+        eq("reflected view remembered", true, android.view.LayoutInflater.reflected(surface));
+        android.app.AlertDialog shown = new android.app.AlertDialog.Builder(ctx).setView(custom).show();
+        boolean reported = false;
+        try {
+            org.csweb.compat.ui.DialogProtocol.describe(shown);
+        } catch (org.csweb.compat.Unsupported e) {
+            reported = e.getMessage().contains("android.view.SurfaceView");
+        }
+        eq("a view the protocol cannot show is reported", true, reported);
+        shown.dismiss();
+    }
+
+    /** Spans, input filters, selection, and the lines StaticLayout and BoringLayout break text into. */
+    static void textLayout() {
+        android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder("abcdefg");
+        Object ee = new Object(), ii = new Object();
+        b.setSpan(ee, 2, 5, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setSpan(ii, 2, 5, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE);
+        b.insert(2, "XX");
+        eq("exclusive start moves past an insert", "4 7", b.getSpanStart(ee) + " " + b.getSpanEnd(ee));
+        eq("inclusive start stays", "2 7", b.getSpanStart(ii) + " " + b.getSpanEnd(ii));
+        b.insert(7, "Y");
+        eq("exclusive end stays before an insert", 7, b.getSpanEnd(ee));
+        eq("inclusive end grows", 8, b.getSpanEnd(ii));
+        b.delete(4, 7);
+        eq("emptied exclusive span removed", -1, b.getSpanStart(ee));
+        eq("text", "abXXYfg", b.toString());
+        Object high = new Object();
+        b.setSpan(high, 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE | (5 << android.text.Spanned.SPAN_PRIORITY_SHIFT));
+        Object[] all = b.getSpans(0, b.length(), Object.class);
+        eq("higher priority first", high, all[0]);
+        android.text.SpannableString sub = (android.text.SpannableString) new android.text.SpannableString(b).subSequence(1, 6);
+        eq("subSequence keeps spans", 1, sub.getSpans(0, sub.length(), Object.class).length);
+        android.text.SpannableStringBuilder limited = new android.text.SpannableStringBuilder();
+        limited.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(3)});
+        limited.append("abcdef");
+        eq("length filter", "abc", limited.toString());
+        android.text.Selection.setSelection(limited, 1, 2);
+        eq("selection", "1 2", android.text.Selection.getSelectionStart(limited) + " " + android.text.Selection.getSelectionEnd(limited));
+
+        android.text.TextPaint p = new android.text.TextPaint();
+        p.setTextSize(20);  // 10 px a character, ascent -19, descent 5 (Paint's approximate metrics); 85 px fit 8
+        android.text.StaticLayout l = android.text.StaticLayout.Builder.obtain("aaaa bbbb cccc", 0, 14, p, 85).setIncludePad(false).build();
+        eq("lines", 3, l.getLineCount());
+        eq("break after the space", "5 10", l.getLineStart(1) + " " + l.getLineStart(2));
+        eq("line height", 24, l.getLineTop(1));
+        eq("baseline", 19, l.getLineBaseline(0));
+        eq("width without the trailing space", 40f, l.getLineWidth(0));
+        android.text.StaticLayout two = android.text.StaticLayout.Builder.obtain("aaaa bbbb cccc", 0, 14, p, 85)
+                .setMaxLines(2).setEllipsize(android.text.TextUtils.TruncateAt.END).build();
+        eq("max lines", 2, two.getLineCount());
+        eq("last line runs to the end, ellipsized", true, two.getLineEnd(1) == 14 && two.getEllipsisCount(1) > 0);
+        android.text.SpannableString big = new android.text.SpannableString("ab");
+        big.setSpan(new android.text.style.AbsoluteSizeSpan(40), 1, 2, 0);
+        android.text.StaticLayout styled = new android.text.StaticLayout(big, p, 500, android.text.Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false);
+        eq("a size span widens its characters", 30f, styled.getLineWidth(0));
+        eq("and makes the line taller", 47, styled.getLineTop(1));
+        android.text.BoringLayout.Metrics m = android.text.BoringLayout.isBoring("hello", p);
+        eq("boring width", 50, m == null ? -1 : m.width);
+        eq("a line break is not boring", null, android.text.BoringLayout.isBoring("a\nb", p));
+        eq("right-to-left is not boring", null, android.text.BoringLayout.isBoring("\u05d0\u05d1", p));
+        eq("first strong direction", true, android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl("1 \u05d0b", 0, 4));
+    }
+
+    /** Drawable state, insets, autofill ids, a dialog's window content, and waiting for the main looper. */
+    static void viewState() throws Exception {
+        HeadlessContext ctx = new HeadlessContext(Files.createTempDirectory("state").toFile(), "state");
+        final java.util.List<String> seen = new java.util.ArrayList<>();
+        android.graphics.drawable.Drawable stateful = new android.graphics.drawable.Drawable() {
+            @Override public boolean isStateful() { return true; }
+            @Override protected boolean onStateChange(int[] state) {
+                seen.add(Arrays.toString(state));
+                return true;
+            }
+        };
+        android.widget.CheckBox box = new android.widget.CheckBox(ctx);
+        box.setBackground(stateful);
+        box.setChecked(true);
+        boolean checked = false;
+        for (int st : box.getDrawableState()) if (st == 0x010100a0) checked = true;
+        eq("checked in the drawable state", true, checked);
+        eq("background told", true, seen.size() >= 2 && seen.get(seen.size() - 1).contains(String.valueOf(0x010100a0)));
+        box.setEnabled(false);
+        boolean enabled = false;
+        for (int st : box.getDrawableState()) if (st == 0x0101009e) enabled = true;
+        eq("disabled leaves the state", false, enabled);
+
+        android.view.WindowInsets in = new android.view.WindowInsets.Builder()
+                .setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, 10, 0, 20)).build();
+        eq("system window insets", "10 20", in.getSystemWindowInsetTop() + " " + in.getSystemWindowInsetBottom());
+        eq("inset", "5 15", in.inset(0, 5, 0, 5).getSystemWindowInsetTop() + " " + in.inset(0, 5, 0, 5).getSystemWindowInsetBottom());
+        eq("consumed", 0, in.consumeSystemWindowInsets().getSystemWindowInsetTop());
+        eq("legacy builder", 7, new android.view.WindowInsets.Builder().setSystemWindowInsets(android.graphics.Insets.of(0, 7, 0, 0)).build()
+                .getInsets(android.view.WindowInsets.Type.statusBars()).top);
+        eq("CONSUMED", true, android.view.WindowInsets.CONSUMED.isConsumed());
+
+        android.view.View v = new android.view.View(ctx);
+        eq("autofill id made once", v.getAutofillId(), v.getAutofillId());
+        eq("autofill ids differ", false, v.getAutofillId().equals(new android.view.View(ctx).getAutofillId()));
+        eq("autofill service (disabled)", false, ctx.getSystemService(android.view.autofill.AutofillManager.class).isEnabled());
+
+        android.app.Dialog d = new android.app.Dialog(ctx);
+        android.widget.TextView content = new android.widget.TextView(ctx);
+        d.getWindow().setContentView(content);
+        eq("content set through the window", content, d.getContentView());
+
+        // settle(): work the plugin's UI posts, and what that posts in turn, runs before the answer is read
+        final java.util.List<String> ran = new java.util.ArrayList<>();
+        final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        main.post(() -> {
+            ran.add("first");
+            main.postDelayed(() -> ran.add("second"), 10);
+        });
+        eq("main looper idle", true, android.os.Looper.awaitMainIdle(20, 2000));
+        eq("both ran", Arrays.asList("first", "second"), android.os.Looper.runOnMain(() -> new java.util.ArrayList<>(ran)));
+        final Runnable[] again = new Runnable[1];
+        again[0] = () -> main.postDelayed(again[0], 5);
+        main.post(again[0]);
+        eq("busy until the time limit", false, android.os.Looper.awaitMainIdle(20, 200));
+        main.removeCallbacks(again[0]);
     }
 
     /** Failures from Android parts the runtime lacks are named; other missing classes are not. */
