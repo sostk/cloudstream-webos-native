@@ -162,6 +162,9 @@ Runtime → app, JSON lines on stdout:
   field the plugin made read-only is an error that says so. An answer naming a `c<n>` node that is gone (the screen
   changed since it was described) is not an error: a `compat` event says so and the screen is described
   again. Only what Compose has composed is described: a lazy list's items off screen are not.
+  A Compose `AlertDialog` (StreamPlay's choice pickers) is a dialog of its own over the screen: it is
+  described under a new `dialog` id, and when it closes the screen under it is described again under its
+  own id.
 - A dialog may be described again with the same `dialog` id at any time: after an answer, or because
   plugin code changed it. The app redraws it in place and keeps focus on the view with the same key.
 - `{"event":"open_url","url":"https://…"}`: the plugin asked to open a web page; the app shows the link
