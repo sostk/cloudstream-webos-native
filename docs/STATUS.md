@@ -71,7 +71,12 @@ on the PC; not yet run on the TV.
 - Plugin settings looked uneven (buttons as wide as their text, switches out of line, titles as plain text): the
   runtime kept the plugins' widths and text sizes but did not send them, and the app guessed. Now sent and used
   (2026-12-23), and drawn as one set of rows (docs/runtime/dialog-protocol.md, Layout). Seen in the app on the
-  PC with unmodified CineStream v487, StreamPlay v766, PlayFy, Cricify and SubscriptionManager. Not yet on the TV.
+  PC with unmodified CineStream v487, StreamPlay v766, PlayFy, Cricify and SubscriptionManager; on the TV with CineStream v487
+  and StreamPlay v767 (CI package of 0e6147b, muted): as on the PC, focus moves in 2 to 8 ms a key.
+- CineStream's switches never saved: they are not clickable, a tap goes to the row around them, whose listener
+  notes the change; the runtime turned the switch without it. Fixed (22ba6f4). On the TV (2026-12-23, package of
+  22ba6f4): CineSimkl off, saved, the plugin's "Restart Required" shown, 2 providers loaded instead of 3, still off
+  when reopened; then turned on again and saved.
 - Not done: scrolling long Compose lists that compose only what is visible (LazyColumn: the TV app scrolls its
   own copy of what was composed; none of StreamPlay v766's 16 pages has one: each scrolls a column whose
   items are all composed, up to 80 on Provider Toggles, checked on the PC 2026-12-22), typing into StreamPlay's read-only text boxes (the plugin's choice; how it
