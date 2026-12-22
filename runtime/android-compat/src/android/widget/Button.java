@@ -5,6 +5,8 @@ import android.content.Context;
 import android.util.AttributeSet;
 
 public class Button extends TextView {
+    { setClickable(true); }  // as Android's button styles have it, switches and check boxes included
+
     public Button(Context context) {
         super(context);
     }

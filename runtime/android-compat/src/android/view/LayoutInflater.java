@@ -346,6 +346,9 @@ public class LayoutInflater {
             case "checked":
                 if (v instanceof CompoundButton) ((CompoundButton) v).setChecked("true".equals(String.valueOf(text(parser, i))));
                 break;
+            case "clickable":
+                v.setClickable(!"false".equals(String.valueOf(text(parser, i))));
+                break;
             case "orientation":
                 if (v instanceof LinearLayout) ((LinearLayout) v).setOrientation(integer(parser, i, LinearLayout.HORIZONTAL));
                 break;
