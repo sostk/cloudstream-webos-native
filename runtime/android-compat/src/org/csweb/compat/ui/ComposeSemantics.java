@@ -106,7 +106,20 @@ public final class ComposeSemantics {
         return sb.length() == 0 ? null : sb.toString();
     }
 
+    /**
+     * Left, top, right, bottom in the root, not clipped: a lazy list's row half scrolled out keeps its
+     * size, so its parts still read as one line. Compose's packed Offset and IntSize, else (another
+     * Compose) the clipped bounds.
+     */
     private static float[] bounds(Object node) {
+        try {
+            long pos = (Long) node.getClass().getMethod("getPositionInRoot-F1C5BW0").invoke(node);
+            long size = (Long) node.getClass().getMethod("getSize-YbymL2g").invoke(node);
+            float x = Float.intBitsToFloat((int) (pos >> 32)), y = Float.intBitsToFloat((int) pos);
+            return new float[] {x, y, x + (int) (size >> 32), y + (int) size};
+        } catch (ReflectiveOperationException | ClassCastException e) {
+            // below
+        }
         Object r = call(node, "getBoundsInRoot");
         return new float[] {(Float) call(r, "getLeft"), (Float) call(r, "getTop"), (Float) call(r, "getRight"), (Float) call(r, "getBottom")};
     }
@@ -126,9 +139,13 @@ public final class ComposeSemantics {
         Map<String, Object> p = props(node);
         if (p.containsKey("InvisibleToUser") || p.containsKey("HideFromAccessibility")) return null;
         List<Object> kids = new ArrayList<>();
+        List<float[]> kidBounds = new ArrayList<>();
         for (Object c : children(node)) {
             Map<String, Object> d = node(c);
-            if (d != null) kids.add(d);
+            if (d != null) {
+                kids.add(d);
+                kidBounds.add(bounds(c));
+            }
         }
         String text = joined(p.get("Text"));
         String description = joined(p.get("ContentDescription"));
@@ -179,40 +196,103 @@ public final class ComposeSemantics {
         } else {
             return null;
         }
-        if (m.get("type").equals("row") || m.get("type").equals("column")) {
-            Map<String, Object> labelled = labelledControl(m.get("type").equals("row") ? kids : null);
+        if (m.get("type").equals("row")) {
+            Map<String, Object> labelled = labelledControl(kids);
             if (labelled != null) return labelled;
-            m.put("children", kids);
+        } else if (m.get("type").equals("column")) {
+            markFill(kids, kidBounds, bounds(node));
+            kids = lines(m.get("key") + "-r", kids, kidBounds);
         }
+        if (m.get("type").equals("row") || m.get("type").equals("column")) m.put("children", kids);
         return m;
     }
 
     private static final java.util.Set<String> CONTROLS = new java.util.HashSet<>(java.util.Arrays.asList("switch", "checkbox", "toggle"));
 
     /**
-     * A row of labels and one switch, check box or toggle without text of its own (a settings row): that
-     * control, named by the labels, as a TV shows it. Null for any other row.
+     * A row's switch, check box or toggle without text of its own (a settings row), named by the labels
+     * beside it, as a TV shows it: the control alone when the row held only labels, else the row with
+     * the labels folded into the control (a provider's check box and its Test button). Null when the
+     * row has no such control or no labels.
      */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> labelledControl(List<Object> kids) {
-        if (kids == null) return null;
         Map<String, Object> control = null;
         StringBuilder text = new StringBuilder();
+        List<Object> rest = new ArrayList<>();
         for (Object o : kids) {
             Map<String, Object> k = (Map<String, Object>) o;
             String type = (String) k.get("type");
             if (CONTROLS.contains(type) && k.get("text") == null && control == null) {
                 control = k;
+                rest.add(k);
             } else if ("label".equals(type)) {
                 if (text.length() > 0) text.append("  ");
                 text.append(k.get("text"));
+            } else if (CONTROLS.contains(type) || "text-field".equals(type)) {
+                return null;  // another input in the row: which one the labels name is not clear
             } else {
-                return null;
+                rest.add(k);
             }
         }
         if (control == null || text.length() == 0) return null;
         control.put("text", text.toString());
-        return control;
+        if (rest.size() == 1) return control;
+        kids.clear();
+        kids.addAll(rest);
+        return null;
+    }
+
+    /**
+     * A column's children, those on one line grouped into a row: Compose gives a Row without semantics
+     * of its own no node, so a header's back button, title and Save come as separate children of the
+     * column around them. Children are on one line when each starts right of the one before and their
+     * heights overlap.
+     */
+    @SuppressWarnings("unchecked")
+    private static List<Object> lines(String keyPrefix, List<Object> kids, List<float[]> b) {
+        if (kids.size() < 2) return kids;
+        List<Object> out = new ArrayList<>();
+        int i = 0, n = 0;
+        while (i < kids.size()) {
+            int j = i + 1;
+            while (j < kids.size() && sideBySide(b.get(j - 1), b.get(j))) j++;
+            if (j - i < 2 || (i == 0 && j == kids.size())) {
+                if (j - i >= 2) return kids;  // the whole column on one line: its bounds are not trusted
+                out.add(kids.get(i));
+                i++;
+                continue;
+            }
+            List<Object> line = new ArrayList<>(kids.subList(i, j));
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("key", keyPrefix + n++);
+            row.put("type", "row");
+            Map<String, Object> labelled = labelledControl(line);
+            if (labelled != null) {
+                out.add(labelled);
+            } else {
+                row.put("children", line);
+                out.add(row);
+            }
+            i = j;
+        }
+        return out;
+    }
+
+    /** "fill" on a column's buttons drawn across it (StreamPlay's menu rows), so a TV draws them so too. */
+    @SuppressWarnings("unchecked")
+    private static void markFill(List<Object> kids, List<float[]> b, float[] column) {
+        float width = column[2] - column[0];
+        if (width <= 0) return;
+        for (int i = 0; i < kids.size(); i++) {
+            Map<String, Object> k = (Map<String, Object>) kids.get(i);
+            float w = b.get(i)[2] - b.get(i)[0];
+            if ("button".equals(k.get("type")) && w >= width * 0.9f) k.put("fill", true);
+        }
+    }
+
+    private static boolean sideBySide(float[] prev, float[] b) {
+        return b[0] >= prev[2] - 1 && b[1] < prev[3] && b[3] > prev[1];
     }
 
     /** Children side by side (each starting right of the one before, their heights overlapping). */
@@ -222,7 +302,7 @@ public final class ComposeSemantics {
         float[] prev = bounds(kids.get(0));
         for (int i = 1; i < kids.size(); i++) {
             float[] b = bounds(kids.get(i));
-            if (b[0] < prev[2] - 1 || b[1] >= prev[3] || b[3] <= prev[1]) return false;
+            if (!sideBySide(prev, b)) return false;
             prev = b;
         }
         return true;
