@@ -43,6 +43,11 @@ on the PC; not yet run on the TV.
   (header in one row, each provider a named check box beside its Test button, d8a0387, 2abbb71). Then on the
   TV: 2Embed unticked, saved, reopened as "74 / 75 enabled", ticked and saved back (75 / 75). No missing
   classes in the runtime log. On the PC all 16 sub-pages of v766 open.
+- On the TV (2026-12-22, CI package of 3965075, StreamPlay v767, muted): Feature Toggles and Link Filters open
+  and look right; emoji icons no longer draw a missing-glyph box after them (kit e3c4301). The value pickers
+  (Compose AlertDialogs: Preferred language, Fewest torrent seeders) open as their own centred dialog with
+  the current choice ticked (5733a8a, 61cccf7); Back closes a picker, then StreamPlay's own Back returns
+  from a sub-page to the main page, then closes the settings (05826a5). Nothing was saved in this round.
 - Not done: scrolling long Compose lists that compose only what is visible (LazyColumn: the TV app scrolls its
   own copy of what was composed), typing into StreamPlay's read-only text boxes (the plugin's choice; how it
   takes text on Android TV is not known), the stats rows (value and caption drawn far apart).
