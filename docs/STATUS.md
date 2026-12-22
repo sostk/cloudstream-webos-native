@@ -15,6 +15,30 @@ Phase: 5/6 (TV UI and playback) in progress; the app `apps/csweb-tv` (org.csweb.
 and on the TV.
 Runtime feasibility: **PASS** (scoped; see docs/FEASIBILITY_DECISION.md)
 
+## StreamPlay's Compose settings on the PC (#62, 2026-12-22)
+StreamPlay's settings are a Jetpack Compose screen in a `DialogFragment`. They now open and work in the runtime
+on the PC; not yet run on the TV.
+- The runtime gives `openSettings` a live `AppCompatActivity`: created, started and resumed, its fragment host
+  attached, as CloudStream's MainActivity. The DialogFragment's `AppCompatDialog` is shown, laid out by a view
+  root and a 60 Hz Choreographer on the main looper, and Compose composes, measures and lays out the plugin's UI.
+- What made that possible: CloudStream's `resources.arsc`, `res/*.xml` and manifest are kept in cloudstream.jar
+  (make_dist), so AppCompat finds its `Theme.AppCompat` theme (the application's, from the manifest) and its own
+  layouts. Themes and styled attributes (`Theme.obtainStyledAttributes` with Android's order of XML, style,
+  default style and theme), colour selectors, `<include>`, layout params from XML and library view classes built
+  by reflection. Android's View measure/layout/attach, drawable state, focus and key dispatch; WindowInsets;
+  `android.text` spans, StaticLayout and BoringLayout (widths from approximate metrics: no fonts); about 150
+  generated `android.view` type stubs for AndroidX and Compose.
+- The screen is described from Compose's semantics tree, what TalkBack reads: labels, buttons, switches (named
+  by the label beside them), text fields; keys `c<id>`. Answers act through Compose's own semantics actions
+  (OnClick, SetText). An answer naming a node that has since gone is not an error: the screen is described again.
+- StreamPlay v752 (unmodified): the settings list (statistics, sections, 20 sub-screens); Feature Toggles opened,
+  StreamPlay-Anime switched off and saved, off again in a new process, switched back on and saved; back and close.
+- Regressions: all 40 distinct plugins of evidence/plugins give the same events as the last commit with their
+  settings (8 show dialogs), no uncaught exceptions; CineStream's settings description unchanged. Compat tests
+  356 (was 291), 0 compiler warnings. cloudstream.jar grows from 65 to 73 MB; median run 60 ms longer on the PC.
+- Not done: the TV (ARM speed of Compose is unknown), scrolling long Compose lists that compose only what is
+  visible (LazyColumn), the app's handling of these screens beyond the existing view types.
+
 ## Redesign (2026-12-16)
 The whole interface was redrawn to the approved mockups (docs/design/redesign/, dark theme): side menu,
 Gabarito in larger sizes, artwork filling the hero in its own colour, yellow accent, white focus, side
