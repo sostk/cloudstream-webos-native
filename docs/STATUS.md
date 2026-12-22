@@ -48,6 +48,10 @@ on the PC; not yet run on the TV.
   (Compose AlertDialogs: Preferred language, Fewest torrent seeders) open as their own centred dialog with
   the current choice ticked (5733a8a, 61cccf7); Back closes a picker, then StreamPlay's own Back returns
   from a sub-page to the main page, then closes the settings (05826a5). Nothing was saved in this round.
+- Focus in plugin dialogs took about 1.4 s a key on the TV (and 1.1 to 1.7 s on the PC): a dialog whose
+  list fills it asked for a new layout on every layout, so every frame re-measured StreamPlay's settings
+  and the repository page under them (about 1,000 views), 2 to 3 times. Fixed (440aff6): on the PC focus
+  now moves in about 3 ms; the dialog's heights are unchanged. Not yet checked on the TV.
 - Not done: scrolling long Compose lists that compose only what is visible (LazyColumn: the TV app scrolls its
   own copy of what was composed; none of StreamPlay v766's 16 pages has one: each scrolls a column whose
   items are all composed, up to 80 on Provider Toggles, checked on the PC 2026-12-22), typing into StreamPlay's read-only text boxes (the plugin's choice; how it
