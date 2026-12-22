@@ -52,6 +52,15 @@ on the PC; not yet run on the TV.
   list fills it asked for a new layout on every layout, so every frame re-measured StreamPlay's settings
   and the repository page under them (about 1,000 views), 2 to 3 times. Fixed (440aff6): on the PC focus
   now moves in about 3 ms; the dialog's heights are unchanged. Not yet checked on the TV.
+- Plugin settings slow to open and laggy (StreamPlay, CineStream): every layout re-measured the whole tree,
+  page under the dialog included, about 7 times a view (7,423 measures, 175 to 264 ms in a PC debug build,
+  3 times as a dialog opened), and every frame drew the whole repository page, rows scrolled off it too.
+  Fixed in the kit (0a88bd6): a change inside a dialog lays out only the dialogs, a pass measures each view
+  once per size, and views wholly outside a clipping ancestor are not drawn. PC, StreamPlay v766 over the
+  Phisher repository page: dialog focusable 100 ms after the plugin sends it (was 713 ms), worst frame under
+  12 ms (was 537), frames with the dialog open 8 ms (were 20 to 40), draw calls 35 (were 314); screenshots
+  byte-identical before and after. CineStream v487: dialog focusable 15 ms after it arrives, frames 5 ms.
+  Not yet checked on the TV.
 - Not done: scrolling long Compose lists that compose only what is visible (LazyColumn: the TV app scrolls its
   own copy of what was composed; none of StreamPlay v766's 16 pages has one: each scrolls a column whose
   items are all composed, up to 80 on Provider Toggles, checked on the PC 2026-12-22), typing into StreamPlay's read-only text boxes (the plugin's choice; how it
