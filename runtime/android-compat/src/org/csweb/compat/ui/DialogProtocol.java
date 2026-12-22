@@ -291,7 +291,9 @@ public final class DialogProtocol {
         if (button != null && d.isShowing()) {
             switch (String.valueOf(button)) {
                 case "cancel":
-                    if (d.isCancelable()) d.cancel();
+                    // The remote's Back, as Android delivers it: a ComponentDialog (Compose's) hands it to
+                    // its back callbacks, which ask the plugin to close; a plain dialog cancels if cancelable.
+                    d.onBackPressed();
                     break;
                 case "positive": press(d, DialogInterface.BUTTON_POSITIVE); break;
                 case "negative": press(d, DialogInterface.BUTTON_NEGATIVE); break;
