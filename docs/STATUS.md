@@ -64,7 +64,10 @@ on the PC; not yet run on the TV.
   focus moves 4 to 6 ms after each Down (was about 1.4 s); the dialog is focusable 0.2 s after the plugin
   sends it, the plugin itself takes 2.0 s from OK to sending it; a sub-page opens in 0.5 s and Back to the
   main page takes 1.1 s; 35 draw calls a frame with the dialog open. Nothing was changed in the settings.
-  CineStream is not installed on the TV and was not checked there.
+  CineStream v487 on the TV (2026-12-23, same package; Megix repository added with a cloudstreamrepo:// launch
+  link, CineStream installed from it): settings focusable 0.44 s after OK (plugin 0.25 s), focus moves in
+  4 to 12 ms, Active Catalogs expands in 20 ms, Providers (63 rows, 1,862 views) in 67 ms at 60 frames a
+  second (worst 34 ms); Back cancels and closes in 0.2 s. Nothing was saved.
 - Not done: scrolling long Compose lists that compose only what is visible (LazyColumn: the TV app scrolls its
   own copy of what was composed; none of StreamPlay v766's 16 pages has one: each scrolls a column whose
   items are all composed, up to 80 on Provider Toggles, checked on the PC 2026-12-22), typing into StreamPlay's read-only text boxes (the plugin's choice; how it
