@@ -481,6 +481,7 @@ public final class Main {
                 if (context instanceof android.app.Activity) live((android.app.Activity) context, live);
                 try {
                     onMain(owner, () -> open.invoke(context));
+                    settle();
                     // A safe cast (`ctx as? AppCompatActivity ?: return`, LiveTGTV, issue #55) fails
                     // silently: nothing is shown. CloudStream passes its MainActivity, an
                     // AppCompatActivity, so call it again with a headless one of that type.
@@ -493,6 +494,7 @@ public final class Main {
                             emit(event("compat", "context", "headless-activity", "type", appCompat.getName(),
                                     "reason", "openSettings showed nothing without an Activity"));
                             onMain(owner, () -> open.invoke(activity));
+                            settle();
                             if (((LoaderUi) UiHost.get("dialogs")).top(owner) != null) CONTEXTS.put(plugin, activity);
                         }
                     }
@@ -505,6 +507,7 @@ public final class Main {
                             "reason", "openSettings casts its context to an Activity"));
                     CONTEXTS.put(plugin, activity);
                     onMain(owner, () -> open.invoke(activity));
+                    settle();
                 }
             } catch (Throwable t) {
                 error("settings", t);
@@ -769,11 +772,23 @@ public final class Main {
                     DialogProtocol.answer(d, answer);
                     return null;
                 });
+                settle();  // what the answer changes (a recomposition, a dialog it opens) runs first
                 sent = null;  // described again after every answer, changed or not
             } catch (Throwable t) {
                 error("dialog", t);
                 return false;
             }
+        }
+    }
+
+    /**
+     * Lets the main looper run what the plugin's UI posted (as on Android, a DialogFragment's dialog is
+     * shown by a fragment transaction that runs after show() returns, and is laid out in the next
+     * frame), for up to two seconds.
+     */
+    static void settle() throws Exception {
+        if (!android.os.Looper.awaitMainIdle(20, 2000)) {
+            emit(event("compat", "context", "main-looper", "reason", "the plugin's UI was still busy after 2 s"));
         }
     }
 

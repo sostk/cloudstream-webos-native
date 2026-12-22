@@ -181,6 +181,26 @@ public final class Looper {
         }
     }
 
+    /**
+     * Waits (from another thread) until the main looper has nothing due within `horizonMs`: work the
+     * plugin's UI posted (a fragment transaction that shows a dialog, the frame that lays it out) has
+     * run. Gives up after `timeoutMs`, as an animation can keep posting frames; false then.
+     */
+    public static boolean awaitMainIdle(long horizonMs, long timeoutMs) throws Exception {
+        Looper m = getMainLooper();
+        if (m.isCurrentThread()) throw new IllegalStateException("awaitMainIdle on the main thread");
+        long deadline = SystemClock.uptimeMillis() + timeoutMs;
+        while (true) {
+            runOnMain(() -> null);  // everything due before it has run
+            long soon = SystemClock.uptimeMillis() + horizonMs;
+            if (!m.has(msg -> msg.when <= soon)) return true;
+            if (SystemClock.uptimeMillis() >= deadline) {
+                return false;
+            }
+            Thread.sleep(Math.max(1, Math.min(horizonMs, 5)));
+        }
+    }
+
     @Override
     public String toString() {
         return "Looper (" + thread.getName() + ", tid " + thread.getId() + ")";
