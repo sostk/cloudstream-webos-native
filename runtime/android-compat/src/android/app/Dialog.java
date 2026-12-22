@@ -249,6 +249,9 @@ public class Dialog implements DialogInterface, android.view.Window.Callback, an
     // calls (no touch, menus, panels or search on the TV plane); they do what Android's base class does.
     public boolean dispatchKeyShortcutEvent(android.view.KeyEvent event) { return false; }
     public boolean dispatchTouchEvent(android.view.MotionEvent event) { return false; }
+
+    /** No touch on a TV: as Android's, a touch outside a cancelable dialog would cancel it, none arrives. */
+    public boolean onTouchEvent(android.view.MotionEvent event) { return false; }
     public boolean dispatchTrackballEvent(android.view.MotionEvent event) { return false; }
     public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) { return false; }
     public boolean dispatchPopulateAccessibilityEvent(android.view.accessibility.AccessibilityEvent event) { return false; }

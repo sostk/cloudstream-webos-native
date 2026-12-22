@@ -18,6 +18,18 @@ public final class Rect {
         if (r != null) set(r.left, r.top, r.right, r.bottom);
     }
 
+    public void set(Rect src) {
+        set(src.left, src.top, src.right, src.bottom);
+    }
+
+    public final int centerX() { return (left + right) >> 1; }
+
+    public final int centerY() { return (top + bottom) >> 1; }
+
+    public final float exactCenterX() { return (left + right) * 0.5f; }
+
+    public final float exactCenterY() { return (top + bottom) * 0.5f; }
+
     public void set(int left, int top, int right, int bottom) {
         this.left = left;
         this.top = top;
