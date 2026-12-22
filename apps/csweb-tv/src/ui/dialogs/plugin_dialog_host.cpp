@@ -19,6 +19,8 @@ using namespace wnk::ui;
 using nlohmann::json;
 
 namespace {
+constexpr float kScreenWidth = 1200;  // a plugin's settings screen: two thirds of the 1920 px screen
+
 std::string text_of(const json &j, const char *key) {
     auto it = j.find(key);
     return it != j.end() && it->is_string() ? it->get<std::string>() : std::string();
@@ -107,6 +109,12 @@ void PluginDialogHost::show(Ui &ui, const json &d) {
     answered_ = false;
     WNK_LOGI("csweb", "plugin dialog %d (%s)", id, text_of(d, "stage").c_str());
     auto dialog = std::make_unique<GlassDialog>(text_of(d, "title"), text_of(d, "message"));
+    // Centred, as Android shows a plugin's dialog; a whole screen of settings (a view) gets the room it
+    // was designed for, a list or a question keeps the app's dialog width.
+    dialog->centred = true;
+    const bool screen = d.contains("view") && d["view"].is_object();
+    dialog->set_panel_width(screen ? kScreenWidth : GlassDialog::kPanelWidth);
+    content_width_ = GlassDialog::content_width(screen ? kScreenWidth : GlassDialog::kPanelWidth);
     Dialog *dlg = dialog.get();
     dlg->back_dismisses = cancelable;
     fill(*dlg, d, id);
@@ -224,7 +232,7 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog, bool in_ro
         const bool password = v.value("input", "") == "password";
         style_field(f);
         f.set_password(password);
-        f.set_width(in_row ? Dim::fill() : Dim::fixed(GlassDialog::kContentWidth));
+        f.set_width(in_row ? Dim::fill() : Dim::fixed(content_width_));
         if (!password) f.set_text(text_of(v, "value"));
         else if (bool_of(v, "hasValue", false)) f.set_placeholder("(unchanged)");
         f.set_enabled(enabled);
@@ -239,7 +247,7 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog, bool in_ro
         auto &t = parent.add<SheetRow>(text_of(v, "text"), "", [self](Ui &) { (*self)->set_box(!(*self)->checked()); });
         *self = &t;
         t.set_box(bool_of(v, "checked", false));
-        t.set_width(in_row ? Dim::fill() : Dim::fixed(GlassDialog::kContentWidth));
+        t.set_width(in_row ? Dim::fill() : Dim::fixed(content_width_));
         t.set_enabled(enabled);
         t.name = view_name(key);
         SheetRow *tp = &t;
@@ -248,7 +256,7 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog, bool in_ro
         auto &t = parent.add<Toggle>(text_of(v, "text"), bool_of(v, "checked", false));
         // Beside its label in a row, only the switch; else a whole-width row of its own.
         if (in_row) t.set_width(text_of(v, "text").empty() ? Dim::fixed(kRowSwitchWidth) : Dim::fill());
-        else t.set_width(Dim::fixed(GlassDialog::kContentWidth));
+        else t.set_width(Dim::fixed(content_width_));
         t.set_enabled(enabled);
         t.name = view_name(key);
         Toggle *tp = &t;

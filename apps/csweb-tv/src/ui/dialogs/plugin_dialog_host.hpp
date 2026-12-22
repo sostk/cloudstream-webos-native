@@ -49,6 +49,7 @@ class PluginDialogHost {
     std::string current_heading_;  // title + message of the shown dialog: in-place redraw only when unchanged
     bool answered_ = false;  // the shown dialog was answered: its dismissal is not a cancel
     std::vector<Field> fields_;
+    float content_width_ = 688;  // what the shown dialog's body may use (set when one is shown)
 };
 
 }  // namespace csweb::ui

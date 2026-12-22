@@ -2,7 +2,7 @@
 //
 // The app's dialogs: the kit's modal Dialog (title, message, body, buttons, focus trapped, Back
 // dismisses) as a card at the right of the screen, sliding in over a darkened screen; one that only asks
-// (no body) stands in the middle. It is as tall as what it holds, up to the screen's height. Its buttons are the app's own (PillButton). A body with more than fits should hold
+// (no body), or one set `centred`, stands in the middle. It is as tall as what it holds, up to the screen's height. Its buttons are the app's own (PillButton). A body with more than fits should hold
 // a ScrollView of Dim::fill() height.
 #pragma once
 
@@ -26,6 +26,8 @@ class GlassDialog : public wnk::ui::Dialog {
     static constexpr float content_width(float panel_width) { return panel_width - 2 * kPadding; }
     void set_panel_width(float width);
     void set_title_size(float size);
+    // In the middle of the screen, fading in, whatever it holds (a plugin's dialog, as Android shows one).
+    bool centred = false;
     std::function<bool(wnk::ui::Ui &, const wnk::input::ActionEvent &)> on_key;  // before the dialog; true: done
     wnk::ui::Button &add_button(std::string text, wnk::ui::ClickHandler on_click = {});
 

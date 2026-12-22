@@ -105,7 +105,7 @@ void GlassDialog::layout_content(Ui &ui, const wnk::Rect &c) {
     const float h = natural_height(ui, room);
     if (body().height().kind != body_height.kind) body().set_height(body_height);
     // A question in the middle of the screen; a list or a form down the right side.
-    if (asks()) {
+    if (asks() || centred) {
         panel.layout(ui, {c.x + (c.w - room.w) * 0.5f, c.y + (c.h - h) * 0.5f, room.w, h});
         return;
     }
@@ -116,7 +116,7 @@ void GlassDialog::layout_content(Ui &ui, const wnk::Rect &c) {
 void GlassDialog::update(Ui &ui, float dt) {
     Dialog::update(ui, dt);  // fades the panel in
     View &panel = *children().front();
-    if (asks()) panel.set_translation({0, 0});
+    if (asks() || centred) panel.set_translation({0, 0});
     else panel.set_translation({(1 - panel.opacity()) * kSlide, 0});
 }
 
