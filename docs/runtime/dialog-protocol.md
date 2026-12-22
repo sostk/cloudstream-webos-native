@@ -17,7 +17,9 @@ unchanged; only the Android framework classes underneath it are headless.
 |---|---|
 | `AlertDialog.Builder`: title, message, view (`setView(View)` or a layout id), positive/negative/neutral buttons, `setItems`, `setSingleChoiceItems`, `setMultiChoiceItems`, `setCancelable`, cancel/dismiss listeners | described and answered |
 | `Dialog.setContentView`, `dialog.getButton(…).setOnClickListener` (dialog stays open, as on Android) | supported |
-| Layouts from the plugin's resources via `LayoutInflater.inflate(resources.getLayout(id), …)` | framework widgets only: `LinearLayout`, `FrameLayout`, `RelativeLayout`, `ScrollView`, `TextView`, `EditText`, `Button`, `CheckBox`, `Switch`, `ImageView`, `ImageButton`, `View`/`Space`; `<merge>` as root, `<requestFocus>`; plus AndroidX `CardView` and Material `MaterialCardView` as plain containers, and Material `MaterialButton` as a `Button` |
+| Layouts from the plugin's resources via `LayoutInflater.inflate(resources.getLayout(id), …)` | the runtime's widgets: `LinearLayout`, `FrameLayout`, `RelativeLayout`, `ScrollView`, `TextView`, `EditText`, `Button`, `CheckBox`, `Switch`, `ImageView`, `ImageButton`, `View`/`Space`; AndroidX `CardView` and Material `MaterialCardView` as plain containers, Material `MaterialButton` as a `Button`. `<merge>`, `<include>`, `<requestFocus>`; layout params (`layout_width`, margins, gravity, weight) from XML. A factory set on the inflater (AppCompat's) is asked first; any other class is built by reflection with `(Context, AttributeSet)`, as on Android, and described if it is text, an image or a container, else reported unsupported |
+| Themes: `Theme.applyStyle`, `obtainStyledAttributes` (XML, `style=`, default style attribute or resource, then the theme, as Android), `resolveAttribute`, `?attr` references, colour selectors | from the plugin's or CloudStream's resources; CloudStream's application theme is its manifest's |
+| Jetpack Compose in a `DialogFragment` (`ComposeView` as its view; StreamPlay, issue #62) | the fragment runs in a live `AppCompatActivity`; Compose composes and lays out its UI; the screen is described from Compose's semantics tree (see below) |
 | Views built in code (`EditText(ctx)`, `LinearLayout(ctx).addView(…)`) | same widgets; `MaterialButton(ctx)` is a `Button` (checkable when `setCheckable(true)`), as CNC Verse's settings build theirs |
 | Clickable views that are not buttons (a `TextView` or `ImageButton` with an `OnClickListener`) | described as buttons, named by their text or `contentDescription` |
 | A `CheckBox`/`Switch` without text followed by a plain `TextView` (a row of box and label) | one control with the label's text |
@@ -35,7 +37,7 @@ unchanged; only the Android framework classes underneath it are headless.
 | Styling set in code: `GradientDrawable` backgrounds, `Typeface`, `setHintTextColor`, `setLineSpacing`, `setEllipsize`, `setTransformationMethod`, `setStateListAnimator`, `setOnFocusChangeListener` | kept or ignored; the app styles the dialog itself |
 | `Resources.getDrawable` / `ResourcesCompat.getDrawable` | a named placeholder that views keep; nothing is drawn |
 | `Toast.makeText(…).show()` | `toast` event |
-| Custom view classes, other AndroidX/Material views, `<include>`, `<fragment>`, other `DialogFragment`s and fragment transactions, `PreferenceFragment` | reported `unsupported` (named API) or failing with the Android error, which the app shows as "an Android screen CSWeb TV cannot show yet" when it names an Activity type |
+| Custom-drawn views (a `SurfaceView`, a view drawing its own content), `<fragment>`, `PreferenceFragment` | reported `unsupported` (named API) or failing with the Android error, which the app shows as "an Android screen CSWeb TV cannot show yet" when it names an Activity type |
 
 Layout and styling attributes (sizes, margins, colours, fonts) are ignored: the app lays dialogs out
 for a TV. As on Android, `LayoutInflater.from(context).inflate(<plugin layout id>)` with CloudStream's
@@ -145,6 +147,15 @@ Runtime → app, JSON lines on stdout:
   image's header) and `data`, the encoded bytes in base64 (at most 4 MiB); optional `text` (the content
   description). The app checks the bytes match the type, writes them to `<tmp>/dialog-images/<sha256>.<ext>`
   and draws them up to 360 px.
+- A Compose screen is described from its semantics tree (what Android's accessibility services read):
+  text as `label`, clickable nodes as `button`, toggleable ones as `switch`/`checkbox`/`toggle` (a radio
+  button or tab is a `toggle`, on when selected), editable text as `text-field`, containers as `column` or
+  `row` (by the children's bounds; `"scrollable": true` when it scrolls). A row of labels and one unnamed
+  switch is that switch, named by the labels. Keys are `c<n>`, Compose's semantics ids, stable while the
+  node lives. Answers use Compose's own actions: `click` runs OnClick, a boolean field clicks a toggle whose
+  state differs, a string field runs SetText. An answer naming a `c<n>` node that is gone (the screen
+  changed since it was described) is not an error: a `compat` event says so and the screen is described
+  again. Only what Compose has composed is described: a lazy list's items off screen are not.
 - A dialog may be described again with the same `dialog` id at any time: after an answer, or because
   plugin code changed it. The app redraws it in place and keeps focus on the view with the same key.
 - `{"event":"open_url","url":"https://…"}`: the plugin asked to open a web page; the app shows the link
