@@ -417,6 +417,7 @@ public final class CompatTest {
         viewState();
         sizes();
         deviceSettings();
+        windowAttributes();
         looper();
         bitmaps();
         deviceLoginSheet();
@@ -618,6 +619,24 @@ public final class CompatTest {
         eq("setting uri", "content://settings/global/animator_duration_scale",
                 String.valueOf(android.provider.Settings.Global.getUriFor("animator_duration_scale")));
         eq("settings read-only", false, android.provider.Settings.Global.putInt(null, "x", 1));
+    }
+
+    /** A window's attributes are its flags, size and dim, as Compose's dialogs read and write them. */
+    static void windowAttributes() throws Exception {
+        android.view.Window w = new android.view.Window(new HeadlessContext(Files.createTempDirectory("win").toFile(), "t"));
+        eq("window wraps", -2, w.getAttributes().width);
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        eq("flags in attributes", android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND, w.getAttributes().flags);
+        android.view.WindowManager.LayoutParams a = new android.view.WindowManager.LayoutParams();
+        a.width = 600;
+        a.dimAmount = 0.3f;
+        w.setAttributes(a);
+        eq("attributes set", 600, w.layoutWidth());
+        eq("attributes copied", 0.3f, w.getAttributes().dimAmount);
+        eq("window manager", true, w.getWindowManager() != null);
+        android.graphics.Rect r = new android.graphics.Rect();
+        r.set(new android.graphics.Rect(10, 20, 30, 61));
+        eq("rect centre", "20,40", r.centerX() + "," + r.centerY());
     }
 
     static void viewState() throws Exception {
