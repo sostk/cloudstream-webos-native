@@ -62,6 +62,15 @@ ANDROID_ONLY = ("res/", "lib/", "assets/", "resources.arsc", "AndroidManifest.xm
 # asset (AssetManager, through the application context OkHttp.initialize gets), for DnsOverHttps and
 # cookies; the runtime's application context reads assets from this jar (HeadlessContext.getAssets).
 KEEP_ASSETS = ("assets/PublicSuffixDatabase.list",)
+# The app's resources, without images: the resource table and the compiled XML files (layouts, colour
+# lists, vector drawables, menus). Library UI that plugins show (AppCompat's dialogs: StreamPlay's
+# settings, issue #62) reads its themes and inflates its layouts from them, as from the APK on Android;
+# the manifest names the application theme.
+KEEP_RESOURCES = ("resources.arsc", "AndroidManifest.xml")
+
+
+def keep_android_only(name):
+    return name in KEEP_ASSETS or name in KEEP_RESOURCES or (name.startswith("res/") and name.endswith(".xml"))
 
 
 def is_signature(name):
@@ -73,7 +82,7 @@ def repack_classpath_jar(apk, jar):
     with zipfile.ZipFile(apk) as src, zipfile.ZipFile(jar, "w", zipfile.ZIP_STORED) as dst:
         for info in src.infolist():
             name = info.filename
-            if name.endswith("/") or is_signature(name) or (name.startswith(ANDROID_ONLY) and name not in KEEP_ASSETS):
+            if name.endswith("/") or is_signature(name) or (name.startswith(ANDROID_ONLY) and not keep_android_only(name)):
                 continue
             data = src.read(info)
             zi = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
