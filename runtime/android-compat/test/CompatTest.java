@@ -433,6 +433,22 @@ public final class CompatTest {
                 + "{\"key\":\"v2\",\"type\":\"row\",\"children\":[{\"key\":\"v3\",\"type\":\"switch\",\"text\":\"\",\"checked\":false}]}]}}",
                 MiniJson.encode(org.csweb.compat.ui.DialogProtocol.describe(d)));
 
+        // A switch that leaves taps to its row (CineStream's): the row's listener hears of the change.
+        android.widget.Switch sw = (android.widget.Switch) box.getChildAt(0);
+        eq("a switch is clickable by default", true, sw.isClickable());
+        final int[] taps = {0};
+        box.setOnClickListener(v -> {
+            taps[0]++;
+            sw.setChecked(!sw.isChecked());
+        });
+        org.csweb.compat.ui.DialogProtocol.answer(d, answer("{\"fields\":{\"v3\":true}}"));
+        eq("a clickable switch takes the tap itself", "0 true", taps[0] + " " + sw.isChecked());
+        sw.setClickable(false);
+        org.csweb.compat.ui.DialogProtocol.answer(d, answer("{\"fields\":{\"v3\":true}}"));
+        eq("no change, no tap", 0, taps[0]);
+        org.csweb.compat.ui.DialogProtocol.answer(d, answer("{\"fields\":{\"v3\":false}}"));
+        eq("the row around an unclickable switch is tapped", "1 false", taps[0] + " " + sw.isChecked());
+
         android.widget.LinearLayout menu = new android.widget.LinearLayout(ctx);
         for (String t : new String[] {"\uD83C\uDF10 Cloudflare Bypass", "\u25BC"}) {
             android.widget.TextView v = new android.widget.TextView(ctx);

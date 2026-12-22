@@ -320,7 +320,7 @@ public final class DialogProtocol {
                 } else if (v instanceof EditText && value instanceof String) {
                     ((EditText) v).setText((String) value);
                 } else if (v instanceof CompoundButton && value instanceof Boolean) {
-                    ((CompoundButton) v).setChecked((Boolean) value);
+                    setChecked((CompoundButton) v, (Boolean) value);
                 } else {
                     throw new IllegalArgumentException("field " + e.getKey() + ": no such input or wrong value type");
                 }
@@ -357,6 +357,24 @@ public final class DialogProtocol {
                 default: throw new IllegalArgumentException("unknown button " + button);
             }
         }
+    }
+
+    /**
+     * Turns a switch as a tap does. One that is not clickable itself (CineStream's) leaves the tap to the
+     * clickable row around it, whose listener turns the switch and notes the change to save: turned
+     * directly, the plugin would not hear of it.
+     */
+    private static void setChecked(CompoundButton b, boolean on) {
+        if (b.isChecked() == on) return;
+        if (!b.isClickable()) {
+            for (android.view.ViewParent p = b.getParent(); p instanceof View; p = p.getParent()) {
+                View row = (View) p;
+                if (!row.isClickable()) continue;
+                if (row.isEnabled() && row.hasOnClickListeners()) row.performClick();
+                break;
+            }
+        }
+        b.setChecked(on);  // no change if the row did it
     }
 
     /**

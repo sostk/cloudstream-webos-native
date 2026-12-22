@@ -195,7 +195,8 @@ App → runtime, one JSON object per line on stdin, answering the dialog last de
 ```
 
 Applied in this order: `fields` (text for text fields, booleans for checkboxes/switches; check listeners
-fire), `click` (key of a `button` view), `item` (list index: plain list picks and dismisses, single
+fire; a switch that is not clickable is turned by a click on the clickable row around it, as a tap is on
+Android), `click` (key of a `button` view), `item` (list index: plain list picks and dismisses, single
 choice selects, multiple choice toggles), `button` (`positive`, `negative`, `neutral`, or `cancel`,
 the remote's Back: it is the dialog's `onBackPressed()`, so a plain dialog cancels only if cancelable
 and a Compose dialog asks the plugin to close it). An answer without a closing action leaves the dialog
