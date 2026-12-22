@@ -146,11 +146,15 @@ public final class CompatTest {
             threw = true;
         }
         eq("unknown id throws NotFoundException", true, threw);
-        // No graphics stack: a drawable resource is a named placeholder that views keep (PlayFy's
-        // settings set one as a background and as its save button's icon).
+        // No graphics stack: a drawable resource is kept by name, never drawn (PlayFy's settings set one
+        // as a background and as its save button's icon). A <vector> file is a VectorDrawable, as on
+        // Android (AppCompat checks the class), with its size.
         android.graphics.drawable.Drawable icon = r.getDrawable(r.getIdentifier("icon", "drawable", pkg));
-        eq("drawable placeholder", "drawable/icon",
-                icon instanceof org.csweb.compat.res.ResourceDrawable ? ((org.csweb.compat.res.ResourceDrawable) icon).name() : null);
+        eq("drawable kept by name", "drawable/icon",
+                icon instanceof org.csweb.compat.res.ResourceDrawable ? ((org.csweb.compat.res.ResourceDrawable) icon).name()
+                        : icon instanceof android.graphics.drawable.VectorDrawable ? ((android.graphics.drawable.VectorDrawable) icon).cswebName() : null);
+        eq("vector drawable class", "android.graphics.drawable.VectorDrawable", icon.getClass().getName());
+        eq("vector drawable width (24dp at xhdpi)", 48, icon.getIntrinsicWidth());
         threw = false;
         try {
             r.getDrawable(r.getIdentifier("settings", "layout", pkg));

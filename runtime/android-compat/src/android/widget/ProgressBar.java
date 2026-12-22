@@ -59,4 +59,11 @@ public class ProgressBar extends View {
     public ColorStateList getProgressTintList() { return tint; }
     public void setProgressBackgroundTintList(ColorStateList tint) { backgroundTint = tint; }
     public void setIndeterminateTintList(ColorStateList tint) {}
+
+    private android.graphics.drawable.Drawable progressDrawable, indeterminateDrawable;
+
+    public void setProgressDrawable(android.graphics.drawable.Drawable d) { progressDrawable = d; }
+    public android.graphics.drawable.Drawable getProgressDrawable() { return progressDrawable; }
+    public void setIndeterminateDrawable(android.graphics.drawable.Drawable d) { indeterminateDrawable = d; }
+    public android.graphics.drawable.Drawable getIndeterminateDrawable() { return indeterminateDrawable; }
 }

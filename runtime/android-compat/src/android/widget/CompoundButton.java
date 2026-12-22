@@ -24,6 +24,46 @@ public abstract class CompoundButton extends Button implements Checkable {
         super(context, attrs, defStyleAttr);
     }
 
+    private static final int[] CHECKED_STATE_SET = {0x010100a0};  // android:state_checked
+    private android.graphics.drawable.Drawable buttonDrawable;
+
+    public void setButtonDrawable(android.graphics.drawable.Drawable drawable) {
+        if (buttonDrawable != null) buttonDrawable.setCallback(null);
+        buttonDrawable = drawable;
+        if (drawable != null) {
+            drawable.setCallback(this);
+            if (drawable.isStateful()) drawable.setState(getDrawableState());
+        }
+    }
+
+    public void setButtonDrawable(int resId) {
+        setButtonDrawable(resId == 0 ? null : getContext().getDrawable(resId));
+    }
+
+    public android.graphics.drawable.Drawable getButtonDrawable() {
+        return buttonDrawable;
+    }
+
+    public void setButtonTintList(android.content.res.ColorStateList tint) {}
+
+    @Override
+    protected int[] onCreateDrawableState(int extraSpace) {
+        int[] state = super.onCreateDrawableState(extraSpace + 1);
+        if (isChecked()) mergeDrawableStates(state, CHECKED_STATE_SET);
+        return state;
+    }
+
+    @Override
+    protected void drawableStateChanged() {
+        super.drawableStateChanged();
+        if (buttonDrawable != null && buttonDrawable.isStateful()) buttonDrawable.setState(getDrawableState());
+    }
+
+    @Override
+    protected boolean verifyDrawable(android.graphics.drawable.Drawable who) {
+        return who == buttonDrawable || super.verifyDrawable(who);
+    }
+
     @Override
     public boolean isChecked() {
         return checked;
@@ -33,6 +73,7 @@ public abstract class CompoundButton extends Button implements Checkable {
     public void setChecked(boolean checked) {
         if (this.checked == checked) return;
         this.checked = checked;
+        refreshDrawableState();
         if (listener != null) listener.onCheckedChanged(this, checked);
     }
 

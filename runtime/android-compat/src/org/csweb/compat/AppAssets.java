@@ -27,4 +27,45 @@ public final class AppAssets {
         }
         return assets;
     }
+
+    private static android.content.res.Resources resources;
+
+    /**
+     * CloudStream's resources: the resource table and compiled XML that make_dist keeps in cloudstream.jar
+     * (no images). Without them (an older runtime), the system's, which have none.
+     */
+    public static synchronized android.content.res.Resources resources() {
+        if (resources == null) {
+            AssetManager a = get();
+            resources = a.resourceTable() != null ? new android.content.res.Resources(a, null, null)
+                    : android.content.res.Resources.getSystem();
+        }
+        return resources;
+    }
+
+    private static final int ATTR_THEME = 0x01010000;
+    private static Integer applicationTheme;
+
+    /** The android:theme of the manifest's <application>, or 0. */
+    public static synchronized int applicationTheme() {
+        if (applicationTheme == null) {
+            applicationTheme = 0;
+            try {
+                byte[] manifest = get().readEntry("AndroidManifest.xml");
+                if (manifest != null) {
+                    org.csweb.compat.res.BinaryXmlParser p = new org.csweb.compat.res.BinaryXmlParser(manifest, get().resourceTable());
+                    for (int t = p.next(); t != org.xmlpull.v1.XmlPullParser.END_DOCUMENT; t = p.next()) {
+                        if (t != org.xmlpull.v1.XmlPullParser.START_TAG || !"application".equals(p.getName())) continue;
+                        for (int i = 0; i < p.getAttributeCount(); i++) {
+                            if (p.getAttributeNameResource(i) == ATTR_THEME) applicationTheme = p.getAttributeResourceValue(i, 0);
+                        }
+                        break;
+                    }
+                }
+            } catch (Exception e) {
+                android.util.Log.w("AppAssets", "AndroidManifest.xml could not be read: " + e);
+            }
+        }
+        return applicationTheme;
+    }
 }

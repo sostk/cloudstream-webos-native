@@ -26,6 +26,11 @@ public class RelativeLayout extends ViewGroup {
             super(source);
         }
 
+        /** Size and margins from XML; the layout_* rules are not read (the native app lays the dialog out). */
+        public LayoutParams(Context c, AttributeSet attrs) {
+            super(c, attrs);
+        }
+
         public void addRule(int verb) {
             addRule(verb, TRUE);
         }
@@ -60,4 +65,24 @@ public class RelativeLayout extends ViewGroup {
     }
 
     public void setGravity(int gravity) {}
+
+    @Override
+    public LayoutParams generateLayoutParams(AttributeSet attrs) {
+        return new LayoutParams(getContext(), attrs);
+    }
+
+    @Override
+    protected LayoutParams generateDefaultLayoutParams() {
+        return new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    @Override
+    protected ViewGroup.LayoutParams generateLayoutParams(ViewGroup.LayoutParams p) {
+        return p instanceof LayoutParams ? p : new LayoutParams(p);
+    }
+
+    @Override
+    protected boolean checkLayoutParams(ViewGroup.LayoutParams p) {
+        return p instanceof LayoutParams;
+    }
 }

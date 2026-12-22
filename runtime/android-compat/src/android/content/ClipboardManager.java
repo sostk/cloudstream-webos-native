@@ -25,6 +25,11 @@ public class ClipboardManager {
         return clip;
     }
 
+    public synchronized ClipDescription getPrimaryClipDescription() {
+        ClipData clip = getPrimaryClip();
+        return clip == null ? null : clip.getDescription();
+    }
+
     public synchronized boolean hasPrimaryClip() {
         return clip != null;
     }

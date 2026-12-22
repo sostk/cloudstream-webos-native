@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Builds view trees from compiled layout XML. Only the framework views of android.widget that the
-// native app can render are created (see VIEWS); any other tag, including custom and AndroidX views,
-// is reported as unsupported rather than approximated.
+// Builds view trees from compiled layout XML, as Android's: a factory set on the inflater is asked first
+// (AppCompat's makes its own widgets); the framework views of android.widget that the native app renders
+// are the runtime's own (see VIEWS); any other class is constructed by reflection with (Context,
+// AttributeSet), as on Android. Views made that way are remembered (reflected()), so the dialog protocol
+// reports the ones it cannot describe rather than approximating them. <include> and <merge> work;
+// <fragment> is reported as unsupported.
 package android.view;
 
 import android.content.Context;
@@ -39,7 +42,10 @@ public class LayoutInflater {
     private static final Set<String> CARDS = new HashSet<>(Arrays.asList(
             "androidx.cardview.widget.CardView", "com.google.android.material.card.MaterialCardView"));
 
-    /** Types only: AndroidX's FragmentManager builds a Factory2 for fragment tags; nothing installs one here. */
+    /**
+     * Factories are kept as on Android (AndroidX sets one for its fragment tags), but inflation here builds
+     * only framework widgets, so they are not asked.
+     */
     public interface Factory {
         View onCreateView(String name, Context context, android.util.AttributeSet attrs);
     }
@@ -54,8 +60,16 @@ public class LayoutInflater {
         this.context = context;
     }
 
+    /** As Android's: the context's own inflater (Context.LAYOUT_INFLATER_SERVICE). */
     public static LayoutInflater from(Context context) {
         if (context == null) throw new NullPointerException("context");
+        LayoutInflater inflater = (LayoutInflater) context.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
+        if (inflater == null) throw new AssertionError("LayoutInflater not found.");
+        return inflater;
+    }
+
+    /** A context's inflater, made once by Context.getSystemService (not part of Android's API). */
+    public static LayoutInflater cswebCreate(Context context) {
         return new LayoutInflater(context);
     }
 
@@ -64,7 +78,35 @@ public class LayoutInflater {
     }
 
     public LayoutInflater cloneInContext(Context newContext) {
-        return new LayoutInflater(newContext);
+        LayoutInflater clone = new LayoutInflater(newContext);
+        clone.factory = factory;
+        clone.factory2 = factory2;
+        return clone;
+    }
+
+    private Factory factory;
+    private Factory2 factory2;
+
+    public final Factory getFactory() {
+        return factory;
+    }
+
+    public final Factory2 getFactory2() {
+        return factory2;
+    }
+
+    /** As Android's: a factory can be set once. */
+    public void setFactory(Factory factory) {
+        if (this.factory != null) throw new IllegalStateException("A factory has already been set on this LayoutInflater");
+        if (factory == null) throw new NullPointerException("Given factory can not be null");
+        this.factory = factory;
+    }
+
+    public void setFactory2(Factory2 factory) {
+        if (this.factory != null) throw new IllegalStateException("A factory has already been set on this LayoutInflater");
+        if (factory == null) throw new NullPointerException("Given factory can not be null");
+        this.factory = factory;
+        this.factory2 = factory;
     }
 
     public View inflate(int resource, ViewGroup root) {
@@ -94,11 +136,13 @@ public class LayoutInflater {
                 inflateChildren(parser, root);
                 return root;
             }
-            View view = createView(parser);
+            View view = createView(parser, root);
+            ViewGroup.LayoutParams params = root != null ? layoutParams(root, parser) : null;
+            if (params != null && !attachToRoot) view.setLayoutParams(params);
             if (view instanceof ViewGroup) inflateChildren(parser, (ViewGroup) view);
             else skipChildren(parser);
             if (root != null && attachToRoot) {
-                root.addView(view);
+                root.addView(view, params);
                 return root;
             }
             return view;
@@ -119,14 +163,103 @@ public class LayoutInflater {
                 skipChildren(parser);
                 continue;
             }
-            if ("include".equals(name) || "merge".equals(name) || "fragment".equals(name)) {
+            if ("include".equals(name)) {
+                include(parser, parent);
+                continue;
+            }
+            if ("merge".equals(name) || "fragment".equals(name)) {
                 throw Unsupported.of("layout <" + name + "> (" + parser.getPositionDescription() + ")");
             }
-            View child = createView(parser);
+            View child = createView(parser, parent);
+            ViewGroup.LayoutParams params = layoutParams(parent, parser);
             if (child instanceof ViewGroup) inflateChildren(parser, (ViewGroup) child);
             else skipChildren(parser);
-            parent.addView(child);
+            parent.addView(child, params);
         }
+    }
+
+    private static final int ATTR_ID = 0x010100d0, ATTR_LAYOUT_WIDTH = 0x010100f4, ATTR_LAYOUT_HEIGHT = 0x010100f5,
+            ATTR_VISIBILITY = 0x010100dc;
+
+    /** <include layout="@layout/x">: x's root (or its <merge>d children) in `parent`, with the tag's id and size. */
+    private void include(XmlPullParser parser, ViewGroup parent) throws Exception {
+        int layout = 0, id = View.NO_ID, visibility = -1;
+        boolean sized = false;
+        if (parser instanceof android.util.AttributeSet) {
+            android.util.AttributeSet a = (android.util.AttributeSet) parser;
+            layout = a.getAttributeResourceValue(null, "layout", 0);
+            for (int i = 0; i < a.getAttributeCount(); i++) {
+                int name = a.getAttributeNameResource(i);
+                if (name == ATTR_ID) id = a.getAttributeResourceValue(i, View.NO_ID);
+                if (name == ATTR_LAYOUT_WIDTH || name == ATTR_LAYOUT_HEIGHT) sized = true;
+                if (name == ATTR_VISIBILITY) visibility = a.getAttributeIntValue(i, -1);
+            }
+        }
+        if (layout == 0) throw new InflateException(parser.getPositionDescription() + ": You must specify a valid layout reference in <include>");
+        ViewGroup.LayoutParams includeParams = sized ? layoutParams(parent, parser) : null;
+        skipChildren(parser);
+        XmlPullParser child = context.getResources().getLayout(layout);
+        int type;
+        while ((type = child.next()) != XmlPullParser.START_TAG && type != XmlPullParser.END_DOCUMENT) {
+            // skip to the root element
+        }
+        if (type != XmlPullParser.START_TAG) throw new InflateException(child.getPositionDescription() + ": No start tag found!");
+        if ("merge".equals(child.getName())) {
+            inflateChildren(child, parent);
+            return;
+        }
+        View view = createView(child, parent);
+        ViewGroup.LayoutParams params = includeParams != null ? includeParams : layoutParams(parent, child);
+        if (view instanceof ViewGroup) inflateChildren(child, (ViewGroup) view);
+        else skipChildren(child);
+        if (id != View.NO_ID) view.setId(id);
+        if (visibility >= 0) view.setVisibility(visibility == 2 ? View.GONE : visibility == 1 ? View.INVISIBLE : View.VISIBLE);
+        parent.addView(view, params);
+    }
+
+    /** The layout params `parent` makes from the tag's layout_* attributes, as Android's. */
+    private static ViewGroup.LayoutParams layoutParams(ViewGroup parent, XmlPullParser parser) {
+        return parser instanceof android.util.AttributeSet ? parent.generateLayoutParams((android.util.AttributeSet) parser) : null;
+    }
+
+    private static final java.util.Map<View, Boolean> REFLECTED = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /** Whether `v` was built by reflection from a tag (a class that is not one of the runtime's widgets). */
+    public static boolean reflected(View v) {
+        return REFLECTED.containsKey(v);
+    }
+
+    private static final Class<?>[] CONSTRUCTOR = {Context.class, android.util.AttributeSet.class};
+
+    /** A view of a class the runtime has no widget for, built as Android builds it. */
+    private View reflect(String name, XmlPullParser parser) {
+        ClassLoader loader = context.getClassLoader();
+        if (loader == null) loader = LayoutInflater.class.getClassLoader();
+        String[] candidates = name.indexOf('.') >= 0 ? new String[] {name}
+                : new String[] {"android.widget." + name, "android.view." + name, "android.webkit." + name};
+        for (String c : candidates) {
+            Class<?> type;
+            try {
+                type = Class.forName(c, false, loader);
+            } catch (ClassNotFoundException e) {
+                continue;
+            }
+            if (!View.class.isAssignableFrom(type)) throw new InflateException(parser.getPositionDescription() + ": " + c + " is not a View");
+            try {
+                java.lang.reflect.Constructor<?> k = type.getConstructor(CONSTRUCTOR);
+                View v = (View) k.newInstance(context, parser instanceof android.util.AttributeSet ? parser : null);
+                REFLECTED.put(v, Boolean.TRUE);
+                return v;
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+                if (cause instanceof Error) throw (Error) cause;
+                throw new InflateException(parser.getPositionDescription() + ": Error inflating class " + c, cause);
+            } catch (ReflectiveOperationException e) {
+                throw new InflateException(parser.getPositionDescription() + ": Error inflating class " + c, e);
+            }
+        }
+        throw Unsupported.of("view <" + name + "> (no such class)");
     }
 
     private static void skipChildren(XmlPullParser parser) throws Exception {
@@ -139,16 +272,21 @@ public class LayoutInflater {
         }
     }
 
-    private View createView(XmlPullParser parser) {
+    private View createView(XmlPullParser parser, ViewGroup parent) {
         String tag = parser.getName();
         if ("view".equals(tag)) tag = parser.getAttributeValue(null, "class");
+        if (factory != null && parser instanceof android.util.AttributeSet) {
+            android.util.AttributeSet attrs = (android.util.AttributeSet) parser;
+            View made = factory2 != null ? factory2.onCreateView(parent, tag, context, attrs) : factory.onCreateView(tag, context, attrs);
+            if (made != null) return withAttributes(made, parser);
+        }
         String simple = tag == null ? "" : tag;
         if (simple.startsWith("android.widget.") || simple.startsWith("android.view.")) {
             simple = simple.substring(simple.lastIndexOf('.') + 1);
         }
         // Cards are containers (Kartoons' settings, issue #38); the app draws its own panels.
         if (CARDS.contains(simple)) simple = simple.endsWith("MaterialCardView") ? "MaterialCardView" : "CardView";
-        else if (!VIEWS.contains(simple)) throw Unsupported.of("view <" + tag + "> (only framework widgets are rendered on webOS)");
+        else if (!VIEWS.contains(simple)) return withAttributes(reflect(tag == null ? "" : tag, parser), parser);
         View v;
         switch (simple) {
             case "MaterialCardView": v = new com.google.android.material.card.MaterialCardView(context); break;
@@ -169,6 +307,11 @@ public class LayoutInflater {
             case "Switch": v = new Switch(context); break;
             default: v = new View(context);
         }
+        return withAttributes(v, parser);
+    }
+
+    /** The framework attributes the runtime's views keep (Android's View constructors read them). */
+    private View withAttributes(View v, XmlPullParser parser) {
         for (int i = 0; i < parser.getAttributeCount(); i++) {
             if (!ANDROID.equals(parser.getAttributeNamespace(i))) continue;
             apply(v, parser, i);

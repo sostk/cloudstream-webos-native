@@ -35,6 +35,21 @@ public final class HeadlessContext extends Context {
 
     @Override public ClassLoader getClassLoader() { return HeadlessContext.class.getClassLoader(); }
 
+    /** CloudStream's resources (AppAssets), as an application context's are the APK's on Android. */
+    @Override public android.content.res.Resources getResources() { return AppAssets.resources(); }
+
+    private android.content.res.Resources.Theme theme;
+
+    /** The application's theme from CloudStream's manifest, as Android gives an application context. */
+    @Override public synchronized android.content.res.Resources.Theme getTheme() {
+        if (theme == null) {
+            theme = getResources().newTheme();
+            int app = AppAssets.applicationTheme();
+            if (app != 0) theme.applyStyle(app, true);
+        }
+        return theme;
+    }
+
     private static File mkdirs(File f) {
         if (!f.isDirectory()) f.mkdirs();
         return f;

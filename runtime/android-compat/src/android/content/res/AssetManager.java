@@ -29,10 +29,9 @@ public final class AssetManager implements AutoCloseable {
     /** Returns a cookie (> 0) on success and 0 on failure, as on Android. */
     public int addAssetPath(String path) {
         try {
-            byte[] arsc = read(path, "resources.arsc");
-            if (arsc != null) {
-                if (table != null) throw new IllegalStateException("only one resource table per AssetManager");
-                table = ResourceTable.parse(arsc);
+            if (has(path, "resources.arsc")) {
+                if (tablePath != null) throw new IllegalStateException("only one resource table per AssetManager");
+                tablePath = path;
             }
             paths.add(path);
             return paths.size();
@@ -42,9 +41,31 @@ public final class AssetManager implements AutoCloseable {
         }
     }
 
-    /** The resource table of the added archive, or null if it has none (compat-layer internal). */
-    public ResourceTable resourceTable() {
+    private String tablePath;
+    private boolean tableRead;
+
+    /**
+     * The resource table of the added archive, or null if it has none (compat-layer internal). It is read
+     * when first asked for: the application's (cloudstream.jar's) is large, and most runs never need it.
+     */
+    public synchronized ResourceTable resourceTable() {
+        if (!tableRead && tablePath != null) {
+            tableRead = true;
+            try {
+                byte[] arsc = read(tablePath, "resources.arsc");
+                if (arsc != null) table = ResourceTable.parse(arsc);
+            } catch (IOException | RuntimeException e) {
+                android.util.Log.w("AssetManager", "resources.arsc of " + tablePath + " could not be read: " + e);
+            }
+        }
         return table;
+    }
+
+    private static boolean has(String zipPath, String name) throws IOException {
+        try (ZipFile z = new ZipFile(zipPath)) {
+            ZipEntry e = z.getEntry(name);
+            return e != null && !e.isDirectory();
+        }
     }
 
     /** Bytes of an archive entry (e.g. "res/layout/settings.xml"), or null (compat-layer internal). */

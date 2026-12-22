@@ -6,10 +6,13 @@ package android.content;
 
 import android.net.Uri;
 
-import java.util.HashMap;
-import java.util.Map;
+public class Intent implements android.os.Parcelable {
+    /** Intents never cross a process here (android.os.Parcelable), so none is ever read from a Parcel. */
+    public static final android.os.Parcelable.Creator<Intent> CREATOR = new android.os.Parcelable.Creator<Intent>() {
+        @Override public Intent createFromParcel(android.os.Parcel in) { throw org.csweb.compat.Unsupported.of("Parcel"); }
+        @Override public Intent[] newArray(int size) { return new Intent[size]; }
+    };
 
-public class Intent {
     public static final String ACTION_VIEW = "android.intent.action.VIEW";
     public static final String ACTION_MAIN = "android.intent.action.MAIN";
     public static final String CATEGORY_LAUNCHER = "android.intent.category.LAUNCHER";
@@ -21,7 +24,10 @@ public class Intent {
     private Uri data;
     private ComponentName component;
     private int flags;
-    private final Map<String, Object> extras = new HashMap<>();
+    private android.os.Bundle extras;
+    private String type;
+    private java.util.Set<String> categories;
+    private android.content.ClipData clip;
 
     public Intent() {}
 
@@ -102,13 +108,70 @@ public class Intent {
         return this;
     }
 
-    public Intent putExtra(String name, String value) {
-        extras.put(name, value);
+    private android.os.Bundle extras() {
+        if (extras == null) extras = new android.os.Bundle();
+        return extras;
+    }
+
+    public Intent putExtra(String name, String value) { extras().putString(name, value); return this; }
+    public Intent putExtra(String name, int value) { extras().putInt(name, value); return this; }
+    public Intent putExtra(String name, long value) { extras().putLong(name, value); return this; }
+    public Intent putExtra(String name, boolean value) { extras().putBoolean(name, value); return this; }
+    public Intent putExtra(String name, int[] value) { extras().putIntArray(name, value); return this; }
+    public Intent putExtra(String name, String[] value) { extras().putStringArray(name, value); return this; }
+    public Intent putExtra(String name, android.os.Bundle value) { extras().putBundle(name, value); return this; }
+    public Intent putExtra(String name, android.os.Parcelable value) { extras().putParcelable(name, value); return this; }
+    public Intent putExtra(String name, java.io.Serializable value) { extras().putSerializable(name, value); return this; }
+
+    public Intent putExtras(android.os.Bundle bundle) {
+        if (bundle != null) extras().putAll(bundle);
         return this;
     }
 
-    public String getStringExtra(String name) {
-        Object v = extras.get(name);
-        return v instanceof String ? (String) v : null;
+    public void removeExtra(String name) {
+        if (extras != null) extras.remove(name);
     }
+
+    public boolean hasExtra(String name) { return extras != null && extras.containsKey(name); }
+
+    /** A copy of the extras, or null when there are none, as on Android. */
+    public android.os.Bundle getExtras() { return extras == null ? null : new android.os.Bundle(extras); }
+
+    public void setExtrasClassLoader(ClassLoader loader) {
+        if (extras != null) extras.setClassLoader(loader);
+    }
+
+    public String getStringExtra(String name) { return extras == null ? null : extras.getString(name); }
+    public int getIntExtra(String name, int defaultValue) { return extras == null ? defaultValue : extras.getInt(name, defaultValue); }
+    public boolean getBooleanExtra(String name, boolean defaultValue) { return extras == null ? defaultValue : extras.getBoolean(name, defaultValue); }
+    public int[] getIntArrayExtra(String name) { return extras == null ? null : extras.getIntArray(name); }
+    public String[] getStringArrayExtra(String name) { return extras == null ? null : extras.getStringArray(name); }
+    public android.os.Bundle getBundleExtra(String name) { return extras == null ? null : extras.getBundle(name); }
+    public <T extends android.os.Parcelable> T getParcelableExtra(String name) { return extras == null ? null : extras.<T>getParcelable(name); }
+
+    public String getType() { return type; }
+
+    public Intent setType(String type) {
+        this.type = type;
+        return this;
+    }
+
+    public Intent addCategory(String category) {
+        if (categories == null) categories = new java.util.LinkedHashSet<>();
+        categories.add(category);
+        return this;
+    }
+
+    public java.util.Set<String> getCategories() { return categories; }
+
+    public Intent setClassName(String packageName, String className) {
+        component = new ComponentName(packageName, className);
+        return this;
+    }
+
+    public android.content.ClipData getClipData() { return clip; }
+    public void setClipData(android.content.ClipData clip) { this.clip = clip; }
+
+    @Override public int describeContents() { return 0; }
+    @Override public void writeToParcel(android.os.Parcel dest, int flags) { throw org.csweb.compat.Unsupported.of("Parcel"); }
 }

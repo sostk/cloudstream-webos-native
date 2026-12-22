@@ -7,9 +7,20 @@ import java.util.List;
 public class ClipData {
     public static class Item {
         private final CharSequence text;
+        private final android.net.Uri uri;
 
         public Item(CharSequence text) {
             this.text = text;
+            this.uri = null;
+        }
+
+        public Item(android.net.Uri uri) {
+            this.text = null;
+            this.uri = uri;
+        }
+
+        public android.net.Uri getUri() {
+            return uri;
         }
 
         public CharSequence getText() {
@@ -17,16 +28,26 @@ public class ClipData {
         }
 
         public CharSequence coerceToText(Context context) {
-            return text == null ? "" : text;
+            return text != null ? text : uri != null ? uri.toString() : "";
         }
     }
 
     private final CharSequence label;
+    private final ClipDescription description;
     private final List<Item> items = new ArrayList<>();
 
     public ClipData(CharSequence label, String[] mimeTypes, Item item) {
-        this.label = label;
+        this(new ClipDescription(label, mimeTypes), item);
+    }
+
+    public ClipData(ClipDescription description, Item item) {
+        this.description = description;
+        this.label = description.getLabel();
         items.add(item);
+    }
+
+    public ClipDescription getDescription() {
+        return description;
     }
 
     public static ClipData newPlainText(CharSequence label, CharSequence text) {

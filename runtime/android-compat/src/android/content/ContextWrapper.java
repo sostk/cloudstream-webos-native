@@ -30,4 +30,8 @@ public class ContextWrapper extends Context {
     @Override public android.content.res.Resources getResources() { return mBase.getResources(); }
     @Override public android.content.res.AssetManager getAssets() { return mBase.getAssets(); }
     @Override public Object getSystemService(String name) { return mBase.getSystemService(name); }
+    @Override public android.content.res.Resources.Theme getTheme() { return mBase.getTheme(); }
+    @Override public void setTheme(int resid) { mBase.setTheme(resid); }
+    @Override public ContentResolver getContentResolver() { return mBase.getContentResolver(); }
+    @Override public int checkSelfPermission(String permission) { return mBase.checkSelfPermission(permission); }
 }

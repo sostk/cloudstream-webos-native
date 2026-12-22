@@ -16,7 +16,11 @@ public class ColorStateList {
         return new ColorStateList(new int[][] {new int[0]}, new int[] {color});
     }
 
+    /** As Android's: the colour of the entry without states, else of the first entry. */
     public int getDefaultColor() {
+        for (int i = 0; i < states.length && i < colors.length; i++) {
+            if (states[i].length == 0) return colors[i];
+        }
         return colors.length == 0 ? 0xFFFF0000 : colors[0];
     }
 

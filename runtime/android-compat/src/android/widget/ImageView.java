@@ -49,6 +49,29 @@ public class ImageView extends View {
         this.bitmap = null;
     }
 
+    private int level;
+
+    public void setImageLevel(int level) {
+        this.level = level;
+        if (drawable != null) drawable.setLevel(level);
+    }
+
+    /** As Android's for a content URI the runtime cannot open: the image is cleared. */
+    public void setImageURI(android.net.Uri uri) {
+        setImageDrawable(null);
+    }
+
+    @Override
+    protected void drawableStateChanged() {
+        super.drawableStateChanged();
+        if (drawable != null && drawable.isStateful()) drawable.setState(getDrawableState());
+    }
+
+    @Override
+    protected boolean verifyDrawable(Drawable who) {
+        return who == drawable || super.verifyDrawable(who);
+    }
+
     public void setScaleType(ScaleType type) {}
 
     public void setAdjustViewBounds(boolean adjust) {}
