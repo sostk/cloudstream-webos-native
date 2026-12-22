@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui/screens/extensions_screen.hpp"
 
+#include "ui/dialogs/plugin_dialog_host.hpp"
+
 #include "core/guard.hpp"
 #include "plugins/settings_support.hpp"
 #include "ui/theme/theme.hpp"
@@ -337,6 +339,7 @@ void RepositoryScreen::open_settings(Ui &ui, const plugins::InstalledPlugin &p) 
                         },
                         core::guarded(life_.weak(), [this, opened, none, unshown, id](bool ok, const std::string &error) {
                             Ui *u = this->ui();
+                            if (u) u->clear_toast(kOpeningSettings);
                             WNK_LOGI(kCat, "plugin settings ended: %s%s", ok ? "ok" : "failed: ",
                                      ok ? "" : *none ? "no settings" : error.c_str());
                             if (!ok && plugins::settings_need_activity(error)) {
@@ -358,7 +361,7 @@ void RepositoryScreen::open_settings(Ui &ui, const plugins::InstalledPlugin &p) 
                                 s_.plugin_data->save(s_.ctx->pool());
                             }
                         }));
-    ui.toast("Opening settings…", 1200);
+    ui.toast(kOpeningSettings, 5000);
 }
 
 }  // namespace csweb::ui

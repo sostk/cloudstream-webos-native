@@ -8,6 +8,7 @@
 #include "ui/widgets/sheet_row.hpp"
 
 #include "wnk/log.hpp"
+#include "wnk/render/font.hpp"
 #include "wnk/ui/forms.hpp"
 
 #include <algorithm>
@@ -35,6 +36,23 @@ int int_of(const json &j, const char *key) {
 }
 // The views built from a description are named after their keys, so focus can follow a redraw.
 std::string view_name(const std::string &key) { return "plugin.dialog.v." + key; }
+// A list that fades out where more of it is scrolled away, into the panel's own colour.
+class FadingScroll : public ScrollView {
+ protected:
+    void draw_over(Ui &ui) override {
+        const wnk::Rect f = frame();
+        constexpr int kSteps = 10;
+        constexpr float kStep = 5;
+        const bool above = scroll_offset().y > 2, below = scroll_offset().y < max_scroll() - 2;
+        for (int i = 0; i < kSteps; i++) {
+            const auto c = ui.fade(theme::kPanel.with_alpha(1 - static_cast<float>(i) / kSteps));
+            if (above) ui.renderer().fill_rect({f.x, f.y + static_cast<float>(i) * kStep, f.w, kStep}, c);
+            if (below) ui.renderer().fill_rect({f.x, f.y + f.h - static_cast<float>(i + 1) * kStep, f.w, kStep}, c);
+            if (i == 0 && above) ui.renderer().fill_rect({f.x, f.y - 2, f.w, 4}, c);  // and the pixel the clip rounds out
+            if (i == 0 && below) ui.renderer().fill_rect({f.x, f.y + f.h - 2, f.w, 4}, c);
+        }
+    }
+};
 View *find_named(View *v, const std::string &name) {
     if (v->name == name) return v;
     for (const auto &c : v->children()) {
@@ -100,12 +118,13 @@ void PluginDialogHost::show(Ui &ui, const json &d) {
         const std::string focus = f != nullptr && ui.has_focus_within(current_) ? f->name : std::string();
         answered_ = false;
         current_->back_dismisses = cancelable;
-        fill(*current_, d, id);
+        fill(ui, *current_, d, id);
         View *again = focus.empty() ? nullptr : find_named(current_, focus);
         if (again == nullptr || !ui.focus(again)) ui.focus_within(current_);
         return;
     }
     if (current_ != nullptr) close_current(ui);  // a new dialog
+    ui.clear_toast(kOpeningSettings);             // it is open
     answered_ = false;
     WNK_LOGI("csweb", "plugin dialog %d (%s)", id, text_of(d, "stage").c_str());
     auto dialog = std::make_unique<GlassDialog>(text_of(d, "title"), text_of(d, "message"));
@@ -117,7 +136,7 @@ void PluginDialogHost::show(Ui &ui, const json &d) {
     content_width_ = GlassDialog::content_width(screen ? kScreenWidth : GlassDialog::kPanelWidth);
     Dialog *dlg = dialog.get();
     dlg->back_dismisses = cancelable;
-    fill(*dlg, d, id);
+    fill(ui, *dlg, d, id);
     dlg->on_dismiss = [this, id, dlg](Ui &) {
         if (current_ == dlg) current_ = nullptr;
         if (!answered_ && dlg->back_dismisses) runtime_.answer_dialog(id, {{"button", "cancel"}});
@@ -128,15 +147,16 @@ void PluginDialogHost::show(Ui &ui, const json &d) {
     ui.show_dialog(std::move(dialog));
 }
 
-void PluginDialogHost::fill(Dialog &dlg, const json &d, int id) {
+void PluginDialogHost::fill(Ui &ui, Dialog &dlg, const json &d, int id) {
     fields_.clear();
+    needs_heading_ = text_of(d, "title").empty() && text_of(d, "message").empty();
     dlg.body().clear_children();
-    auto &scroll = dlg.body().add<ScrollView>();
+    auto &scroll = dlg.body().add<FadingScroll>();
     scroll.set_width(Dim::fill());
     scroll.margin = 120;
     auto &body = scroll.add<Column>(14);
     body.set_width(Dim::fill()).set_padding(Insets::all(8));
-    if (auto v = d.find("view"); v != d.end() && v->is_object()) build(body, *v, id);
+    if (auto v = d.find("view"); v != d.end() && v->is_object()) build(ui, body, *v, id);
     if (auto items = d.find("items"); items != d.end() && items->is_array()) {
         const std::string choice = d.value("choice", "items");
         std::vector<int> checked;
@@ -166,7 +186,7 @@ void PluginDialogHost::fill(Dialog &dlg, const json &d, int id) {
     // runs, and a dismissal not preceded by an answer is a cancel.
     if (auto b = d.find("buttons"); b != d.end() && b->is_object()) {
         auto &row = dlg.body().add<wnk::ui::Row>(16);
-        row.set_padding({0, 16, 0, 0});
+        row.set_padding({8, 16, 0, 0});  // in line with the list, which keeps this much around its rows
         Dialog *dp = &dlg;
         for (const char *which : {"negative", "neutral", "positive"}) {
             const std::string text = text_of(*b, which);
@@ -182,35 +202,221 @@ void PluginDialogHost::fill(Dialog &dlg, const json &d, int id) {
     }
 }
 
+
 namespace {
-constexpr float kRowSwitchWidth = 150;  // a switch with no text of its own, beside its label
+bool is_switch(const std::string &t) { return t == "switch" || t == "checkbox" || t == "toggle"; }
+
+// The one unnamed switch or tick `v` is, or is a box around; null for anything else.
+const json *lone_switch(const json &v) {
+    if (!v.is_object()) return nullptr;
+    if (is_switch(text_of(v, "type"))) return text_of(v, "text").empty() ? &v : nullptr;
+    const auto c = v.find("children");
+    if (c == v.end() || !c->is_array()) return nullptr;
+    const json *found = nullptr;
+    for (const auto &child : *c) {
+        if (text_of(child, "type") == "space") continue;
+        if (found != nullptr) return nullptr;
+        found = lone_switch(child);
+        if (found == nullptr) return nullptr;
+    }
+    return found;
+}
+
+// The texts of a label or of a box of nothing but labels, into `out`; false for anything else.
+bool only_texts(const json &v, std::vector<std::string> *out) {
+    const std::string type = text_of(v, "type");
+    if (type == "label") {
+        if (!text_of(v, "text").empty()) out->push_back(text_of(v, "text"));
+        return true;
+    }
+    const auto c = v.find("children");
+    if (c == v.end() || !c->is_array()) return false;
+    for (const auto &child : *c) {
+        if (text_of(child, "type") != "space" && !only_texts(child, out)) return false;
+    }
+    return true;
+}
+
+// A row that is a setting's name (and explanation) beside its switch, as that one control, named: the
+// whole row takes focus and turns it. Null when the row holds anything more.
+json named_switch(const json &children) {
+    const json *control = nullptr;
+    std::vector<std::string> texts;
+    for (const auto &c : children) {
+        if (!c.is_object() || text_of(c, "type") == "space") continue;
+        if (const json *s = lone_switch(c)) {
+            if (control != nullptr) return nullptr;
+            control = s;
+        } else if (!only_texts(c, &texts)) {
+            return nullptr;
+        }
+    }
+    if (control == nullptr || texts.empty()) return nullptr;
+    json out = *control;
+    out["text"] = texts.front();
+    std::string detail;
+    for (size_t i = 1; i < texts.size(); i++) detail += (i > 1 ? "  " : "") + texts[i];
+    if (!detail.empty()) out["detail"] = detail;
+    return out;
+}
+
+bool is_short(const std::string &text) { return wnk::render::decode_utf8(text).size() <= 32; }
+
+// A label and a button and nothing else: a screen's heading and what its corner does.
+bool is_header(const json &children) {
+    std::string types;
+    for (const auto &c : children) {
+        if (const std::string t = text_of(c, "type"); t != "space") types += t + " ";
+    }
+    return types == "label button ";
+}
+
+// Whether a row reads as one entry of a list, a text with its controls, to be drawn on a card. Not a
+// screen's heading beside its Back and Save, nor a line of buttons, nor a line of text.
+bool is_entry(const json &children) {
+    bool text = false, control = false;
+    for (const auto &c : children) {
+        const std::string type = text_of(c, "type");
+        if (type == "label" && int_of(c, "size") >= 18) return false;
+        text |= type == "label" || type == "column";
+        control |= type == "button" || lone_switch(c) != nullptr;
+    }
+    return text && control;
+}
+
+bool starts_with_control(const json &v) {
+    const std::string type = text_of(v, "type");
+    if (type == "button" || is_switch(type)) return true;
+    if (const auto c = v.find("children"); c != v.end() && c->is_array()) {
+        for (const auto &child : *c) {
+            if (text_of(child, "type") != "space") return type == "row" ? is_entry(*c) : starts_with_control(child);
+        }
+    }
+    return false;
+}
+
+// A short text right above controls, not a heading: the name of a section.
+bool is_section(const json &children, size_t i) {
+    const json &v = children[i];
+    if (text_of(v, "type") != "label" || int_of(v, "size") >= 18) return false;
+    if (!is_short(text_of(v, "text"))) return false;
+    size_t next = i + 1;
+    while (next < children.size() && text_of(children[next], "type") == "space") next++;
+    if (next >= children.size()) return false;
+    return starts_with_control(children[next]);
+}
+
+// An arrow button's text ("↑"), or the plain label a plugin puts in its place where it does nothing.
+bool is_arrow(const std::string &t) {
+    return t == "\u2191" || t == "\u2193" || t == "\u2190" || t == "\u2192" || t == "\u25B2" || t == "\u25BC";
+}
+
+double weight_of(const json &v) {
+    auto it = v.find("weight");
+    if (it != v.end() && it->is_number() && it->get<double>() > 0) return it->get<double>();
+    return bool_of(v, "fill", false) ? 1 : 0;
+}
+
+// The plugin's text size and weight, as one of three the TV can be read at: a heading, a name, and
+// the smaller text that explains it. Text it did not style stays as the app's dialogs have it.
+void style_label(Label &l, int sp, bool bold) {
+    l.set_color(theme::kTextSecondary);
+    if (sp >= 20) l.set_font_size(theme::kHeadline).set_bold(true).set_color(theme::kText);
+    else if (bold || sp >= 16) l.set_bold(true).set_color(theme::kText);
+    else if (sp >= 14) l.set_color(theme::kText);
+    else if (sp > 0) l.set_font_size(theme::kMicro);
+}
 }  // namespace
 
-void PluginDialogHost::build(View &parent, const json &v, int dialog, bool in_row) {
+// A row as the plugin laid it out: a child with a weight takes that share of the room the others leave,
+// the rest are as wide as their content, all on one centre line.
+void PluginDialogHost::build_row(Ui &ui, View &row, const json &children, int dialog, bool spans) {
+    bool arrows = false, shares = false;
+    for (const auto &c : children) arrows |= c.is_object() && text_of(c, "type") == "button" && is_arrow(text_of(c, "text"));
+    View *text = nullptr;
+    for (const auto &c : children) {
+        if (!c.is_object()) continue;
+        const std::string type = text_of(c, "type");
+        if (type == "space" && weight_of(c) == 0) continue;  // the row has its own gaps
+        const double weight = spans ? weight_of(c) : 0;
+        const size_t before = row.children().size();
+        if (arrows && type == "label" && is_arrow(text_of(c, "text"))) {
+            // The first row's "move up": a button like those under it, greyed out.
+            json off = c;
+            off["type"] = "button";
+            off["enabled"] = false;
+            build(ui, row, off, dialog, true, false);
+        } else {
+            build(ui, row, c, dialog, true, weight > 0);
+        }
+        if (row.children().size() == before) continue;
+        View &made = *row.children().back();
+        if (arrows && type == "label" && is_arrow(text_of(c, "text"))) made.set_opacity(0.4f);
+        made.set_align(made.align_x(), Align::Center);
+        if (weight > 0) made.set_width(Dim::fill(static_cast<float>(weight)));
+        shares |= made.width().kind == Dim::Fill;
+        if (text == nullptr && (type == "label" || type == "column")) text = &made;
+    }
+    // No shares given and too long for the dialog: the text wraps beside its controls (issue #66).
+    constexpr float kAny = 100000;
+    if (!shares && text != nullptr && row.measure(ui, {kAny, kAny}).w > content_width_ - 44) text->set_width(Dim::fill());
+}
+
+void PluginDialogHost::build(Ui &ui, View &parent, const json &v, int dialog, bool in_row, bool spans) {
     const std::string type = v.value("type", "");
     const std::string key = v.value("key", "");
     const bool enabled = bool_of(v, "enabled", true);
     if (type == "column" || type == "row") {
         const bool row = type == "row";
+        const auto c = v.find("children");
+        if (c == v.end() || !c->is_array()) return;
+        if (row && !in_row && spans) {
+            if (const json one = named_switch(*c); one.is_object()) {
+                build(ui, parent, one, dialog);
+                return;
+            }
+        }
         View *box = row ? static_cast<View *>(&parent.add<wnk::ui::Row>(12)) : &parent.add<Column>(12);
-        // A row spans the dialog, and its first text (a setting's title and description, beside its
-        // switch or buttons, issue #66) takes what the controls leave and wraps there.
-        if (row) box->set_width(Dim::fill());
-        bool text_seen = false;
-        if (auto c = v.find("children"); c != v.end() && c->is_array()) {
-            for (const auto &child : *c) {
-                if (!child.is_object()) continue;
-                build(*box, child, dialog, row);
-                const std::string t = child.value("type", "");
-                if (row && !text_seen && (t == "column" || t == "label") && !box->children().empty()) {
-                    box->children().back()->set_width(Dim::fill());
-                    text_seen = true;
-                }
+        if (row) {
+            build_row(ui, *box, *c, dialog, spans);
+            if (in_row || !spans) return;
+            box->set_width(Dim::fill());  // across its column
+            if (is_entry(*c)) {
+                static_cast<Box *>(box)->set_gap(16);
+                box->set_background(theme::kSurface, 30).set_padding({20, 12, 0, 12});
+            }
+            return;
+        }
+        if (needs_heading_ && spans && !in_row && is_header(*c)) {
+            json line = v;
+            line["type"] = "row";
+            for (auto &child : line["children"]) {
+                child.erase("fill");
+                if (text_of(child, "type") == "label") child["size"] = 20, child["weight"] = 1;
+            }
+            parent.remove_child(box);
+            build(ui, parent, line, dialog);
+            return;
+        }
+        for (size_t i = 0; i < c->size(); i++) {
+            const json &child = (*c)[i];
+            const bool heading = needs_heading_;
+            // Spacers and divider lines: the column's gaps and the cards' edges do their work.
+            if (!child.is_object() || text_of(child, "type") == "space") continue;
+            build(ui, *box, child, dialog, false, spans);
+            if (!heading && is_section(*c, i)) {
+                auto &l = static_cast<Label &>(*box->children().back());
+                l.set_font_size(theme::kLabel).set_bold(true).set_color(theme::kTextSecondary).set_padding({4, 22, 0, 4});
+            } else if (text_of(child, "type") == "label" && (i + 1 == c->size() || text_of((*c)[i + 1], "type") != "label")) {
+                box->children().back()->set_padding({0, 0, 0, 10});  // the end of a text, before what it is about
             }
         }
     } else if (type == "label") {
         auto &l = parent.add<Label>(text_of(v, "text"));
-        l.set_max_lines(6).set_color(theme::kTextSecondary);
+        l.set_max_lines(6);
+        const bool heading = needs_heading_ && is_short(text_of(v, "text"));
+        needs_heading_ = false;
+        style_label(l, heading ? 20 : int_of(v, "size"), bool_of(v, "bold", false));
     } else if (type == "image") {
         // A bitmap the plugin made (Kartoons' login QR code): drawn up to 360 px, so a phone can scan it
         // from across the room.
@@ -244,29 +450,39 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog, bool in_ro
                            password ? std::function<bool()>([touched] { return *touched; }) : std::function<bool()>()});
     } else if (type == "checkbox") {
         auto self = std::make_shared<SheetRow *>(nullptr);
-        auto &t = parent.add<SheetRow>(text_of(v, "text"), "", [self](Ui &) { (*self)->set_box(!(*self)->checked()); });
+        auto &t = parent.add<SheetRow>(text_of(v, "text"), text_of(v, "detail"), [self](Ui &) { (*self)->set_box(!(*self)->checked()); });
         *self = &t;
-        t.set_box(bool_of(v, "checked", false));
-        t.set_width(in_row ? Dim::fill() : Dim::fixed(content_width_));
+        t.set_box(bool_of(v, "checked", false)).set_detail_lines(3);
+        t.set_width(in_row || spans ? Dim::fill() : Dim::fixed(content_width_ - 16));
         t.set_enabled(enabled);
         t.name = view_name(key);
         SheetRow *tp = &t;
         fields_.push_back({key, [tp] { return json(tp->checked()); }, {}});
-    } else if ( type == "switch" || type == "toggle") {
-        auto &t = parent.add<Toggle>(text_of(v, "text"), bool_of(v, "checked", false));
-        // Beside its label in a row, only the switch; else a whole-width row of its own.
-        if (in_row) t.set_width(text_of(v, "text").empty() ? Dim::fixed(kRowSwitchWidth) : Dim::fill());
-        else t.set_width(Dim::fixed(content_width_));
+    } else if (type == "switch" || type == "toggle") {
+        auto self = std::make_shared<SheetRow *>(nullptr);
+        auto &t = parent.add<SheetRow>(text_of(v, "text"), text_of(v, "detail"), [self](Ui &) { (*self)->set_switch(!(*self)->checked()); });
+        *self = &t;
+        t.set_switch(bool_of(v, "checked", false)).set_detail_lines(3);
+        // Without a name it stands beside one, in a row: only the switch.
+        t.set_width(text_of(v, "text").empty() ? Dim::automatic() : in_row || spans ? Dim::fill() : Dim::fixed(content_width_ - 16));
         t.set_enabled(enabled);
         t.name = view_name(key);
-        Toggle *tp = &t;
-        fields_.push_back({key, [tp] { return json(tp->on()); }, {}});
+        SheetRow *tp = &t;
+        fields_.push_back({key, [tp] { return json(tp->checked()); }, {}});
     } else if (type == "button") {
-        auto &b = parent.add<PillButton>(text_of(v, "text"), "", PillButton::Style::Glass, [this, dialog, key](Ui &) {
-            answer(dialog, {{"click", key}});
-        }, 84);
+        const auto click = [this, dialog, key](Ui &) { answer(dialog, {{"click", key}}); };
+        const bool across = !in_row && spans && bool_of(v, "fill", false);  // drawn across its column by the plugin
+        if (const std::string title = text_of(v, "title"); across && !title.empty()) {
+            // A menu row: its name, what it is about under it, and the plugin's own signs at the ends.
+            auto &m = parent.add<SheetRow>(title, text_of(v, "detail"), click);
+            m.set_detail_lines(2);
+            m.set_signs(text_of(v, "icon"), text_of(v, "trail")).set_enabled(enabled);
+            m.name = view_name(key);
+            return;
+        }
+        auto &b = parent.add<PillButton>(text_of(v, "text"), "", PillButton::Style::Glass, click, in_row ? 76 : 84);
         b.set_enabled(enabled);
-        if (!in_row && bool_of(v, "fill", false)) b.set_width(Dim::fill());  // drawn across its column by the plugin
+        if (across) b.set_width(Dim::fill());
         b.name = view_name(key);
     } else if (type == "space") {
         parent.add<View>().set_size(1, 16);
