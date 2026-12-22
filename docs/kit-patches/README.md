@@ -1,6 +1,6 @@
 # Kit patches
 
-The project builds on Native App Kit `7b87546fada139995f04a09170860b6aef8b0575` (upstream `main`,
+The project builds on Native App Kit `e3c43019676b0bd6ab6a89f81bef0b0d0cbe5217` (upstream `main`,
 moved to 2026-12-18) with no patches. `external/webos-native-app-kit` is a checkout of that commit with
 any `*.patch` files here applied (none now), made or checked by `tools/fetch-kit.sh` (which holds the
 pinned commit; CI uses it too):
