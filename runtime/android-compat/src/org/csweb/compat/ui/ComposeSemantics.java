@@ -254,7 +254,9 @@ public final class ComposeSemantics {
         if (node == null) throw new IllegalArgumentException("field " + key + ": no such input");
         Map<String, Object> p = props(node);
         if (p.containsKey("Disabled")) throw new IllegalArgumentException("field " + key + ": disabled");
-        if (value instanceof String && p.containsKey("SetText")) {
+        if (value instanceof String && p.containsKey("EditableText") && value.equals(String.valueOf(p.get("EditableText")))) {
+            return;  // the text it has: nothing to set (the app answers with every field, read-only ones too)
+        } else if (value instanceof String && p.containsKey("SetText")) {
             Object setText = action(p, "SetText", key);
             Object annotated;
             try {
@@ -269,6 +271,9 @@ public final class ComposeSemantics {
             boolean on = p.containsKey("ToggleableState") ? "On".equals(String.valueOf(p.get("ToggleableState"))) : Boolean.TRUE.equals(p.get("Selected"));
             if (on != (Boolean) value) call(action(p, "OnClick", key), "invoke");
         } else {
+            if (value instanceof String && Boolean.FALSE.equals(p.get("IsEditable"))) {
+                throw new IllegalArgumentException("field " + key + ": the plugin made this text read-only");
+            }
             throw new IllegalArgumentException("field " + key + ": no such input or wrong value type");
         }
     }
