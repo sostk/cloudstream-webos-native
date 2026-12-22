@@ -410,6 +410,11 @@ if (WNK_BUILD_TESTS)
     target_link_libraries(csweb_test_pill_button PRIVATE wnk_app)
     target_compile_definitions(csweb_test_pill_button PRIVATE CSWEB_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
     add_test(NAME csweb.pill_button COMMAND csweb_test_pill_button)
+    add_executable(csweb_test_glass_dialog tests/test_glass_dialog.cpp src/ui/widgets/glass_dialog.cpp
+                   src/ui/widgets/pill_button.cpp src/ui/widgets/glass.cpp src/ui/widgets/icons.cpp src/ui/theme/theme.cpp)
+    target_include_directories(csweb_test_glass_dialog PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(csweb_test_glass_dialog PRIVATE wnk_app)
+    add_test(NAME csweb.glass_dialog COMMAND csweb_test_glass_dialog)
     add_executable(csweb_test_fallback_fonts tests/test_fallback_fonts.cpp)
     target_include_directories(csweb_test_fallback_fonts PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit")
     target_compile_definitions(csweb_test_fallback_fonts PRIVATE
