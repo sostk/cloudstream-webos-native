@@ -15,6 +15,8 @@ constexpr float kCorner = 56;
 constexpr float kMargin = 40;  // between the card and the screen's edges
 constexpr float kEdge = 8;     // around a list, so a focused row is not clipped
 constexpr float kSlide = 120;  // the panel comes in from this far to the right
+constexpr float kPanelGap = 22;  // between the title, the message, the body and the buttons
+constexpr float kBodyGap = 16;   // between the body's parts: the kit's Dialog makes its body Column(16)
 }  // namespace
 
 // The kit's Dialog adds its panel (a Column) first, and in it the title, the message, the body and the
@@ -23,7 +25,7 @@ GlassDialog::GlassDialog(std::string title, std::string message) : Dialog(std::m
     View &panel = *children().front();
     panel.set_width(Dim::fixed(kPanelWidth));
     panel.set_padding({kPadding - kEdge, 48, kPadding - kEdge, 44});
-    static_cast<Box &>(panel).set_gap(22);
+    static_cast<Box &>(panel).set_gap(kPanelGap);
     bool titled = false;
     for (const auto &c : panel.children()) {
         if (auto *l = dynamic_cast<Label *>(c.get())) {
@@ -72,24 +74,46 @@ Button &GlassDialog::add_button(std::string text, ClickHandler on_click) {
     }, 80);
 }
 
-// The card's height when every scrolling part of the body shows all it holds.
-float GlassDialog::natural_height(Ui &ui, wnk::Size room) {
+// The panel's height as its parts would have it, at most the room. A body that fills is measured part by
+// part (the panel's column, at the room's size, would give it all that is left): what does not fill at its
+// own height, and a list that fills at the height of all its rows.
+float GlassDialog::natural_height(Ui &ui, wnk::Size room, bool fills) {
     View &panel = *children().front();
-    const float inner_h = room.h - panel.padding().vertical(), inner_w = room.w - panel.padding().horizontal();
-    float h = panel.measure(ui, room).h;  // a part that fills counts as inner_h in it
-    for (const auto &v : body().children()) {
-        if (!v->visible() || v->height().kind != Dim::Fill) continue;
-        // The scrolling list itself, or a row with one in it.
-        const View *list = v.get();
-        if (dynamic_cast<const ScrollView *>(list) == nullptr) {
-            const View *inside = nullptr;
-            for (const auto &c : v->children()) if (dynamic_cast<const ScrollView *>(c.get()) != nullptr) inside = c.get();
-            list = inside;
+    if (!fills) return std::min(panel.measure(ui, room).h, room.h);
+    const wnk::Size inner{room.w - panel.padding().horizontal(), room.h - panel.padding().vertical()};
+    const wnk::Size body_inner{inner.w - body().padding().horizontal(), inner.h - body().padding().vertical()};
+    float h = panel.padding().vertical();
+    int shown = 0;
+    for (const auto &part : panel.children()) {
+        if (!part->visible()) continue;
+        ++shown;
+        if (part.get() != &body()) {
+            h += part->measure(ui, inner).h;
+            continue;
         }
-        if (list == nullptr || list->children().empty()) return room.h;
-        const float w = inner_w - body().padding().horizontal() - v->padding().horizontal();
-        h += list->children().front()->measure(ui, {w, 100000}).h + v->padding().vertical() - inner_h;
+        h += body().padding().vertical();
+        int rows = 0;
+        for (const auto &v : body().children()) {
+            if (!v->visible()) continue;
+            ++rows;
+            if (v->height().kind != Dim::Fill) {
+                h += v->measure(ui, body_inner).h;
+                continue;
+            }
+            // The scrolling list itself, or a row with one in it.
+            const View *list = v.get();
+            if (dynamic_cast<const ScrollView *>(list) == nullptr) {
+                const View *inside = nullptr;
+                for (const auto &c : v->children()) if (dynamic_cast<const ScrollView *>(c.get()) != nullptr) inside = c.get();
+                list = inside;
+            }
+            if (list == nullptr || list->children().empty()) return room.h;
+            const float w = body_inner.w - v->padding().horizontal();
+            h += list->children().front()->measure(ui, {w, 100000}).h + v->padding().vertical();
+        }
+        h += kBodyGap * static_cast<float>(std::max(0, rows - 1));
     }
+    h += kPanelGap * static_cast<float>(std::max(0, shown - 1));
     return std::min(h, room.h);
 }
 
@@ -100,10 +124,11 @@ void GlassDialog::layout_content(Ui &ui, const wnk::Rect &c) {
     bool fills = false;
     for (const auto &v : body().children()) fills = fills || (v->visible() && v->height().kind == Dim::Fill);
     const wnk::Size room{std::min(panel.width().value, c.w - kMargin * 2), c.h - kMargin * 2};
+    // Set only when it changes: setting it asks for another layout, and one asked for on every layout
+    // never settles (every frame then re-measured every row: about a second a key on the TV).
     const Dim body_height = fills ? Dim::fill() : Dim::automatic();
-    if (body().height().kind != Dim::Auto) body().set_height(Dim::automatic());
-    const float h = natural_height(ui, room);
     if (body().height().kind != body_height.kind) body().set_height(body_height);
+    const float h = natural_height(ui, room, fills);
     // A question in the middle of the screen; a list or a form down the right side.
     if (asks() || centred) {
         panel.layout(ui, {c.x + (c.w - room.w) * 0.5f, c.y + (c.h - h) * 0.5f, room.w, h});

@@ -39,7 +39,7 @@ class GlassDialog : public wnk::ui::Dialog {
 
  private:
     bool asks() const;  // only a question and its buttons
-    float natural_height(wnk::ui::Ui &ui, wnk::Size room);
+    float natural_height(wnk::ui::Ui &ui, wnk::Size room, bool fills);
 };
 
 // A text field with the corners and height of the buttons beside it.
