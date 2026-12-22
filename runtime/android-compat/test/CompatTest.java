@@ -415,6 +415,7 @@ public final class CompatTest {
         themesAndLayouts();
         textLayout();
         viewState();
+        sizes();
         looper();
         bitmaps();
         deviceLoginSheet();
@@ -586,6 +587,26 @@ public final class CompatTest {
     }
 
     /** Drawable state, insets, autofill ids, a dialog's window content, and waiting for the main looper. */
+    /** Size and SizeF, which Compose's saved state names among the types a Bundle holds (StreamPlay's text fields). */
+    static void sizes() {
+        android.util.Size a = android.util.Size.parseSize("1920x1080");
+        eq("size parsed", "1920x1080", a.getWidth() + "x" + a.getHeight());
+        eq("size equal", true, a.equals(new android.util.Size(1920, 1080)) && a.hashCode() == new android.util.Size(1920, 1080).hashCode());
+        eq("size star", "3x4", android.util.Size.parseSize("3*4").toString());
+        boolean threw = false;
+        try { android.util.Size.parseSize("3-4"); } catch (NumberFormatException e) { threw = true; }
+        eq("size bad", true, threw);
+        threw = false;
+        try { new android.util.SizeF(-1f, 2f); } catch (IllegalArgumentException e) { threw = true; }
+        eq("sizef negative", true, threw);
+        android.os.Bundle b = new android.os.Bundle();
+        b.putSize("s", a);
+        b.putSizeF("f", new android.util.SizeF(1.5f, 2f));
+        eq("bundle size", a, b.getSize("s"));
+        eq("bundle sizef", 1.5f, b.getSizeF("f").getWidth());
+        eq("bundle size missing", null, b.getSize("f"));
+    }
+
     static void viewState() throws Exception {
         HeadlessContext ctx = new HeadlessContext(Files.createTempDirectory("state").toFile(), "state");
         final java.util.List<String> seen = new java.util.ArrayList<>();
