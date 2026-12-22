@@ -768,10 +768,14 @@ public final class Main {
                     return false;
                 }
                 // answer contents (typed text, passwords) are never logged
-                onMain(owner, () -> {
-                    DialogProtocol.answer(d, answer);
-                    return null;
-                });
+                try {
+                    onMain(owner, () -> {
+                        DialogProtocol.answer(d, answer);
+                        return null;
+                    });
+                } catch (DialogProtocol.StaleAnswer stale) {
+                    emit(event("compat", "context", "dialog", "reason", "answer for a screen that changed: " + stale.getMessage()));
+                }
                 settle();  // what the answer changes (a recomposition, a dialog it opens) runs first
                 sent = null;  // described again after every answer, changed or not
             } catch (Throwable t) {

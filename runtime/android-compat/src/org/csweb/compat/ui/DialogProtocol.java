@@ -104,10 +104,24 @@ public final class DialogProtocol {
         return v.getId() != View.NO_ID ? "id" + v.getId() : "v" + index;
     }
 
+    /**
+     * A view the inflater built by reflection (a library's or plugin's class) is described through what
+     * it is: text (TextView and its kinds), an image, or a container whose children are described. Any
+     * other view (a SurfaceView, a custom-drawn one) has nothing the protocol can show, so it is reported
+     * rather than shown as empty.
+     */
+    private static void requireDescribable(View v) {
+        if (!android.view.LayoutInflater.reflected(v)) return;
+        if (v instanceof TextView || v instanceof ImageView || v instanceof ViewGroup) return;
+        throw org.csweb.compat.Unsupported.of("view " + v.getClass().getName() + " (only framework widgets are rendered on webOS)");
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> describeView(View v, int[] counter) {
         int index = counter[0]++;
         if (v.getVisibility() != View.VISIBLE) return null;
+        if (ComposeSemantics.isComposeView(v)) return ComposeSemantics.describe(v);
+        requireDescribable(v);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("key", key(v, index));
         if (!v.isEnabled()) m.put("enabled", false);
@@ -244,7 +258,10 @@ public final class DialogProtocol {
             for (Map.Entry<?, ?> e : ((Map<?, ?>) fields).entrySet()) {
                 View v = byKey.get(String.valueOf(e.getKey()));
                 Object value = e.getValue();
-                if (v instanceof EditText && value instanceof String) {
+                View compose = composeFor(byKey, String.valueOf(e.getKey()));
+                if (compose != null) {
+                    ComposeSemantics.set(compose, String.valueOf(e.getKey()), value);
+                } else if (v instanceof EditText && value instanceof String) {
                     ((EditText) v).setText((String) value);
                 } else if (v instanceof CompoundButton && value instanceof Boolean) {
                     ((CompoundButton) v).setChecked((Boolean) value);
@@ -256,7 +273,10 @@ public final class DialogProtocol {
             throw new IllegalArgumentException("fields must be an object");
         }
         Object click = answer.get("click");
-        if (click != null) {
+        View clickCompose = click == null ? null : composeFor(byKey, String.valueOf(click));
+        if (clickCompose != null) {
+            ComposeSemantics.click(clickCompose, String.valueOf(click));
+        } else if (click != null) {
             View v = byKey.get(String.valueOf(click));
             boolean button = v instanceof Button || (v != null && v.hasOnClickListeners());
             if (!button || v instanceof CompoundButton) throw new IllegalArgumentException("click: no button " + click);
@@ -281,6 +301,32 @@ public final class DialogProtocol {
         }
     }
 
+    /**
+     * An answer naming a Compose node that is gone: the screen changed after it was described (StreamPlay
+     * swaps its close button for Save once a section was opened). Not the app's error: the runtime
+     * describes the screen again and waits for a new answer.
+     */
+    public static final class StaleAnswer extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        StaleAnswer(String key) {
+            super("no node " + key + " on the screen now");
+        }
+    }
+
+    /** The Compose view whose screen has a node keyed `key`; StaleAnswer if a Compose screen has none. */
+    private static View composeFor(Map<String, View> byKey, String key) {
+        if (!key.matches("c\\d+")) return null;
+        boolean compose = false;
+        for (View v : byKey.values()) {
+            if (!ComposeSemantics.isComposeView(v)) continue;
+            compose = true;
+            if (ComposeSemantics.has(v, key)) return v;
+        }
+        if (compose) throw new StaleAnswer(key);
+        return null;
+    }
+
     private static void press(Dialog d, int which) {
         if (!(d instanceof AlertDialog)) throw new IllegalArgumentException("dialog has no buttons");
         ((AlertDialog) d).pressButton(which);
@@ -290,7 +336,7 @@ public final class DialogProtocol {
         int i = counter[0]++;
         if (v.getVisibility() != View.VISIBLE) return;  // hidden views are not described, so not answerable
         if (v.isEnabled()) out.put(key(v, i), v);
-        if (v instanceof ViewGroup) {
+        if (v instanceof ViewGroup && !ComposeSemantics.isComposeView(v)) {
             ViewGroup g = (ViewGroup) v;
             for (int c = 0; c < g.getChildCount(); c++) index(g.getChildAt(c), counter, out);
         }
