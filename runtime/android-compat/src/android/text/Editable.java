@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package android.text;
 
-/** Mutable text, as returned by EditText.getText(). Spans are not kept (no text rendering). */
-public interface Editable extends CharSequence, Appendable {
+/** Mutable text with spans, as returned by EditText.getText(). */
+public interface Editable extends CharSequence, GetChars, Spannable, Appendable {
     Editable replace(int st, int en, CharSequence source);
 
     Editable insert(int where, CharSequence text);
@@ -21,4 +21,26 @@ public interface Editable extends CharSequence, Appendable {
     void clear();
 
     void clearSpans();
+
+    default Editable replace(int st, int en, CharSequence source, int start, int end) {
+        return replace(st, en, source.subSequence(start, end));
+    }
+
+    default void setFilters(InputFilter[] filters) {}
+
+    default InputFilter[] getFilters() {
+        return new InputFilter[0];
+    }
+
+    class Factory {
+        private static final Factory INSTANCE = new Factory();
+
+        public static Factory getInstance() {
+            return INSTANCE;
+        }
+
+        public Editable newEditable(CharSequence source) {
+            return new SpannableStringBuilder(source);
+        }
+    }
 }

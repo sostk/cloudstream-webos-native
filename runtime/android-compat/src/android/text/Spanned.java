@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Signatures and constants follow the Android SDK (android.text.Spanned).
+package android.text;
+
+public interface Spanned extends CharSequence {
+    int SPAN_POINT_MARK_MASK = 0x33;
+    int SPAN_MARK_MARK = 0x11, SPAN_MARK_POINT = 0x12, SPAN_POINT_MARK = 0x21, SPAN_POINT_POINT = 0x22;
+    int SPAN_PARAGRAPH = 0x33;
+    int SPAN_INCLUSIVE_EXCLUSIVE = SPAN_MARK_MARK, SPAN_INCLUSIVE_INCLUSIVE = SPAN_MARK_POINT;
+    int SPAN_EXCLUSIVE_EXCLUSIVE = SPAN_POINT_MARK, SPAN_EXCLUSIVE_INCLUSIVE = SPAN_POINT_POINT;
+    int SPAN_COMPOSING = 0x100, SPAN_INTERMEDIATE = 0x200;
+    int SPAN_USER_SHIFT = 24, SPAN_USER = 0xff000000;
+    int SPAN_PRIORITY_SHIFT = 16, SPAN_PRIORITY = 0x00ff0000;
+
+    <T> T[] getSpans(int start, int end, Class<T> type);
+
+    int getSpanStart(Object tag);
+
+    int getSpanEnd(Object tag);
+
+    int getSpanFlags(Object tag);
+
+    @SuppressWarnings("rawtypes")
+    int nextSpanTransition(int start, int limit, Class type);
+}
