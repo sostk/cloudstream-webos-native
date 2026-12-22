@@ -472,10 +472,13 @@ public final class Main {
         if (owner != null) mainOwner = owner;
         final LoaderUi loaderUi = (LoaderUi) UiHost.get("dialogs");
         final int shownBefore = loaderUi.others.get();
+        // Activities given to openSettings are live until the request ends, as MainActivity is (live()).
+        final List<android.app.Activity> live = new ArrayList<>();
         try {
             try {
                 android.content.Context given = CONTEXTS.get(plugin);
                 final android.content.Context context = given != null ? given : appContext;
+                if (context instanceof android.app.Activity) live((android.app.Activity) context, live);
                 try {
                     onMain(owner, () -> open.invoke(context));
                     // A safe cast (`ctx as? AppCompatActivity ?: return`, LiveTGTV, issue #55) fails
@@ -485,7 +488,8 @@ public final class Main {
                             && ((LoaderUi) UiHost.get("dialogs")).top(owner) == null) {
                         Class<?> appCompat = appCompatActivity(plugin.getClass().getClassLoader());
                         if (appCompat != null) {
-                            android.app.Activity activity = HeadlessActivities.create(appCompat, context);
+                            android.app.Activity activity = liveActivity(owner, appCompat, context);
+                            live(activity, live);
                             emit(event("compat", "context", "headless-activity", "type", appCompat.getName(),
                                     "reason", "openSettings showed nothing without an Activity"));
                             onMain(owner, () -> open.invoke(activity));
@@ -496,6 +500,7 @@ public final class Main {
                     Class<?> wanted = activityTypeFrom(e, plugin.getClass().getClassLoader());
                     if (wanted == null || context instanceof android.app.Activity || !(context instanceof HeadlessContext)) throw e;
                     android.app.Activity activity = HeadlessActivities.create(wanted, context);
+                    live(activity, live);
                     emit(event("compat", "context", "headless-activity", "type", wanted.getName(),
                             "reason", "openSettings casts its context to an Activity"));
                     CONTEXTS.put(plugin, activity);
@@ -515,8 +520,33 @@ public final class Main {
             }
             return answerDialogs("settings");
         } finally {
+            for (android.app.Activity a : live) HeadlessActivities.setShowing(a, false);
             if (owner != null && owner.equals(mainOwner)) mainOwner = null;
         }
+    }
+
+    /**
+     * A headless activity whose AndroidX lifecycle and fragment host run (HeadlessActivities.createLive),
+     * so settings shown as a DialogFragment open; if one cannot be built, the bare kind (create).
+     */
+    private static android.app.Activity liveActivity(String owner, Class<?> type, android.content.Context context)
+            throws Exception {
+        try {
+            return onMain(owner, () -> HeadlessActivities.createLive(type, context,
+                    cloudStreamApp instanceof android.app.Application ? (android.app.Application) cloudStreamApp : null));
+        } catch (Throwable t) {
+            Throwable c = t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null ? t.getCause() : t;
+            emit(event("compat", "context", "headless-activity", "type", type.getName(),
+                    "reason", "no lifecycle or fragment host: " + c));
+            c.printStackTrace(System.err);
+            return HeadlessActivities.create(type, context);
+        }
+    }
+
+    /** `a` is not finishing or destroyed until the settings request ends (StreamPlay checks, issue #62). */
+    private static void live(android.app.Activity a, List<android.app.Activity> live) {
+        HeadlessActivities.setShowing(a, true);
+        live.add(a);
     }
 
     /** Whether the plugin's own code (its DEX files) names `prefix`, a type descriptor prefix. */
