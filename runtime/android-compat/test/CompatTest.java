@@ -322,6 +322,15 @@ public final class CompatTest {
         org.csweb.compat.ui.DialogProtocol.answer(fixed, answer("{\"button\":\"cancel\"}"));
         eq("non-cancelable ignores cancel", true, fixed.isShowing());
         fixed.dismiss();
+        final java.util.List<String> back = new java.util.ArrayList<>();
+        android.app.Dialog own = new android.app.Dialog(ctx) {
+            @Override public void onBackPressed() { back.add("back"); }  // as a ComponentDialog's dispatcher
+        };
+        own.show();
+        org.csweb.compat.ui.DialogProtocol.answer(own, answer("{\"button\":\"cancel\"}"));
+        eq("cancel is the dialog's Back", Arrays.asList("back"), back);
+        eq("its Back decides", true, own.isShowing());
+        own.dismiss();
 
         android.widget.Toast.makeText(ctx, "hello", android.widget.Toast.LENGTH_LONG).show();
         eq("toast", Arrays.asList("hello/1"), ui.toasts);
