@@ -49,7 +49,8 @@ on the PC; not yet run on the TV.
   the current choice ticked (5733a8a, 61cccf7); Back closes a picker, then StreamPlay's own Back returns
   from a sub-page to the main page, then closes the settings (05826a5). Nothing was saved in this round.
 - Not done: scrolling long Compose lists that compose only what is visible (LazyColumn: the TV app scrolls its
-  own copy of what was composed), typing into StreamPlay's read-only text boxes (the plugin's choice; how it
+  own copy of what was composed; none of StreamPlay v766's 16 pages has one: each scrolls a column whose
+  items are all composed, up to 80 on Provider Toggles, checked on the PC 2026-12-22), typing into StreamPlay's read-only text boxes (the plugin's choice; how it
   takes text on Android TV is not known), the stats rows (value and caption drawn far apart).
 
 ## Redesign (2026-12-16)
