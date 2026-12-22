@@ -39,8 +39,8 @@ unchanged; only the Android framework classes underneath it are headless.
 | `Toast.makeText(…).show()` | `toast` event |
 | Custom-drawn views (a `SurfaceView`, a view drawing its own content), `<fragment>`, `PreferenceFragment` | reported `unsupported` (named API) or failing with the Android error, which the app shows as "an Android screen CSWeb TV cannot show yet" when it names an Activity type |
 
-Layout and styling attributes (sizes, margins, colours, fonts) are ignored: the app lays dialogs out
-for a TV. As on Android, `LayoutInflater.from(context).inflate(<plugin layout id>)` with CloudStream's
+Widths, text size and bold are passed on (see "Layout" under Messages); other layout and styling
+attributes (margins, colours, fonts) are ignored: the app lays dialogs out for a TV. As on Android, `LayoutInflater.from(context).inflate(<plugin layout id>)` with CloudStream's
 context does not see plugin resources; plugins must use their own `Resources` (they do so on Android too).
 
 `openSettings` receives the context the plugin was loaded with: the headless application context, or a
@@ -143,6 +143,18 @@ Runtime → app, JSON lines on stdout:
 
 - View `type`: `column`, `row` (with `children`), `label`, `text-field`, `checkbox`, `switch`, `toggle`,
   `button`, `image`, `space`. Optional `"enabled": false`. Hidden (`GONE`/`INVISIBLE`) views are left out.
+- Layout, all optional. In a `row`, `"weight"` (a child's share of the room the others leave:
+  `layout_weight`) or `"fill": true` (`match_parent`); a child with neither is as wide as its content. In a
+  column, `"fill": true` on a button drawn across it. For Compose the weights are worked out from the bounds:
+  in a row that reaches across its column, the child or children with the most room up to the next one.
+  A `label` has `"size"` (sp, left out at TextView's own 15) and `"bold": true`.
+- A button made of several texts (a menu row) has them in parts beside its whole `text`: `title`, `detail`,
+  and the signs around them, `icon` before and `trail` after. A Compose switch centred beside a name and an
+  explanation has the first as `text` and the second as `detail`.
+- The app draws: a menu row or a named switch as one row across the dialog; a row of a text and its controls
+  on a card; a short text above controls as a section's name; the first short text of a dialog without a
+  title as its heading; a plain "↑" beside arrow buttons as a greyed-out one. Spacers without a weight are
+  not drawn (rows and columns have gaps of their own).
 - `image`: `mime` (`image/png`, `image/jpeg`, `image/gif`, `image/webp`), `width`, `height` (from the
   image's header) and `data`, the encoded bytes in base64 (at most 4 MiB); optional `text` (the content
   description). The app checks the bytes match the type, writes them to `<tmp>/dialog-images/<sha256>.<ext>`

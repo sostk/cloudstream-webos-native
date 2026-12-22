@@ -96,14 +96,35 @@ public final class ComposeSemantics {
 
     private static String joined(Object list) {
         if (!(list instanceof List)) return null;
-        StringBuilder sb = new StringBuilder();
+        List<String> texts = texts(list);
+        return texts.isEmpty() ? null : String.join("  ", texts);
+    }
+
+    private static List<String> texts(Object list) {
+        List<String> out = new ArrayList<>();
         for (Object o : (List<?>) list) {
             String s = String.valueOf(o).trim();
-            if (s.isEmpty()) continue;
-            if (sb.length() > 0) sb.append("  ");
-            sb.append(s);
+            if (!s.isEmpty()) out.add(s);
         }
-        return sb.length() == 0 ? null : sb.toString();
+        return out;
+    }
+
+    /** A text's size and weight from its layout (the GetTextLayoutResult action); nothing if it has none. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void putTextStyle(Map<String, Object> m, Map<String, Object> p) {
+        Object action = p.get("GetTextLayoutResult");
+        if (action == null) return;
+        try {
+            List<Object> results = new ArrayList<>();
+            ((kotlin.jvm.functions.Function1) call(action, "getAction")).invoke(results);
+            if (results.isEmpty()) return;
+            Object style = call(call(results.get(0), "getLayoutInput"), "getStyle");
+            float sp = Float.intBitsToFloat((int) (long) (Long) call(style, "getFontSize-XSAIIZE"));  // a packed TextUnit
+            Object weight = call(style, "getFontWeight");
+            DialogProtocol.putTextStyle(m, Float.isNaN(sp) ? 0 : sp, weight != null && (Integer) call(weight, "getWeight") >= 600);
+        } catch (RuntimeException e) {
+            // Another Compose: the text without its style.
+        }
     }
 
     /**
@@ -176,6 +197,7 @@ public final class ComposeSemantics {
         } else if (p.containsKey("OnClick")) {
             m.put("type", "button");
             m.put("text", label != null ? label : "Image".equals(roleName) ? "Image button" : "Button");
+            if (text != null) DialogProtocol.putParts(m, texts(p.get("Text")));
         } else if (!kids.isEmpty()) {
             m.put("type", isRow(node) ? "row" : "column");
             if (label != null) {
@@ -190,6 +212,7 @@ public final class ComposeSemantics {
             m.put("type", "label");
             m.put("text", label != null ? (state != null ? label + "  " + state : label) : state);
             if (p.containsKey("Heading")) m.put("heading", true);
+            if (text != null) putTextStyle(m, p);
         } else if (p.containsKey("ProgressBarRangeInfo")) {
             m.put("type", "label");
             m.put("text", "Loading…");
@@ -197,11 +220,12 @@ public final class ComposeSemantics {
             return null;
         }
         if (m.get("type").equals("row")) {
+            if (kids.size() == kidBounds.size()) markWeights(kids, kidBounds, bounds(node));
             Map<String, Object> labelled = labelledControl(kids);
             if (labelled != null) return labelled;
         } else if (m.get("type").equals("column")) {
             markFill(kids, kidBounds, bounds(node));
-            kids = lines(m.get("key") + "-r", kids, kidBounds);
+            kids = lines(m.get("key") + "-r", kids, kidBounds, bounds(node));
         }
         if (m.get("type").equals("row") || m.get("type").equals("column")) m.put("children", kids);
         return m;
@@ -250,11 +274,19 @@ public final class ComposeSemantics {
      * heights overlap.
      */
     @SuppressWarnings("unchecked")
-    private static List<Object> lines(String keyPrefix, List<Object> kids, List<float[]> b) {
+    private static List<Object> lines(String keyPrefix, List<Object> kids, List<float[]> b, float[] column) {
         if (kids.size() < 2) return kids;
         List<Object> out = new ArrayList<>();
         int i = 0, n = 0;
         while (i < kids.size()) {
+            if (titled(kids, b, i)) {
+                Map<String, Object> control = (Map<String, Object>) kids.get(i + 2);
+                control.put("text", ((Map<String, Object>) kids.get(i)).get("text"));
+                control.put("detail", ((Map<String, Object>) kids.get(i + 1)).get("text"));
+                out.add(control);
+                i += 3;
+                continue;
+            }
             int j = i + 1;
             while (j < kids.size() && sideBySide(b.get(j - 1), b.get(j))) j++;
             if (j - i < 2 || (i == 0 && j == kids.size())) {
@@ -267,6 +299,7 @@ public final class ComposeSemantics {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("key", keyPrefix + n++);
             row.put("type", "row");
+            markWeights(line, b.subList(i, j), column);
             Map<String, Object> labelled = labelledControl(line);
             if (labelled != null) {
                 out.add(labelled);
@@ -279,6 +312,21 @@ public final class ComposeSemantics {
         return out;
     }
 
+    /**
+     * A setting's name, its explanation under it, and an unnamed control beside both (centred on the
+     * two, not on the lower one alone, which would leave the upper one a heading of its own).
+     */
+    private static boolean titled(List<Object> kids, List<float[]> b, int i) {
+        if (i + 2 >= kids.size()) return false;
+        Map<?, ?> control = (Map<?, ?>) kids.get(i + 2);
+        if (!"label".equals(((Map<?, ?>) kids.get(i)).get("type")) || !"label".equals(((Map<?, ?>) kids.get(i + 1)).get("type"))) return false;
+        if (!CONTROLS.contains(control.get("type")) || control.get("text") != null) return false;
+        float[] title = b.get(i), detail = b.get(i + 1), c = b.get(i + 2);
+        if (detail[1] < title[3] - 1 || c[0] < Math.max(title[2], detail[2]) - 1) return false;
+        float at = (c[1] + c[3]) / 2, both = (title[1] + detail[3]) / 2, lower = (detail[1] + detail[3]) / 2;
+        return Math.abs(at - both) < Math.abs(at - lower);
+    }
+
     /** "fill" on a column's buttons drawn across it (StreamPlay's menu rows), so a TV draws them so too. */
     @SuppressWarnings("unchecked")
     private static void markFill(List<Object> kids, List<float[]> b, float[] column) {
@@ -288,6 +336,27 @@ public final class ComposeSemantics {
             Map<String, Object> k = (Map<String, Object>) kids.get(i);
             float w = b.get(i)[2] - b.get(i)[0];
             if ("button".equals(k.get("type")) && w >= width * 0.9f) k.put("fill", true);
+        }
+    }
+
+    /**
+     * "weight" on what takes the spare room of a row that reaches across `box`: the children with the most
+     * room up to the next one (a header's title beside its Save; two buttons of half the width each).
+     * A row ending before that is packed to the left, each child as wide as its content.
+     */
+    @SuppressWarnings("unchecked")
+    private static void markWeights(List<Object> kids, List<float[]> b, float[] box) {
+        int n = kids.size();
+        float width = box[2] - box[0];
+        if (n < 2 || width <= 0 || b.get(n - 1)[2] < box[2] - width * 0.1f) return;
+        float[] room = new float[n];
+        float most = 0;
+        for (int i = 0; i < n; i++) {
+            room[i] = (i + 1 < n ? b.get(i + 1)[0] : b.get(i)[2]) - b.get(i)[0];
+            most = Math.max(most, room[i]);
+        }
+        for (int i = 0; i < n; i++) {
+            if (room[i] >= most * 0.8f) ((Map<String, Object>) kids.get(i)).put("weight", 1.0);
         }
     }
 

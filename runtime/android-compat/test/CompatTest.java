@@ -408,16 +408,47 @@ public final class CompatTest {
         android.app.Dialog d = new android.app.Dialog(ctx);
         d.setContentView(root);
         eq("styled sheet described", "{\"title\":null,\"cancelable\":true,\"view\":{\"key\":\"v0\",\"type\":\"column\",\"children\":["
-                + "{\"key\":\"v1\",\"type\":\"label\",\"text\":\"Playlists\"},"
+                + "{\"key\":\"v1\",\"type\":\"label\",\"text\":\"Playlists\",\"bold\":true},"
                 + "{\"key\":\"v2\",\"type\":\"text-field\",\"input\":\"text\",\"hint\":\"M3U URL\",\"value\":\"\"},"
-                + "{\"key\":\"v3\",\"type\":\"button\",\"text\":\"Add playlist\"}]}}",
+                + "{\"key\":\"v3\",\"type\":\"button\",\"text\":\"Add playlist\",\"fill\":true}]}}",
                 MiniJson.encode(org.csweb.compat.ui.DialogProtocol.describe(d)));
         eq("TextUtils.isEmpty", true, android.text.TextUtils.isEmpty(""));
+    }
+
+    /** What the app needs to lay a screen out as the plugin meant it: widths in rows, text styles, menu parts. */
+    static void dialogLayout() throws Exception {
+        HeadlessContext ctx = new HeadlessContext(Files.createTempDirectory("csweb-layout").toFile(), "test.app");
+        android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
+        android.widget.TextView name = new android.widget.TextView(ctx);
+        name.setText("Torrentio");
+        name.setTextSize(22);
+        row.addView(name, new android.widget.LinearLayout.LayoutParams(0, -2, 1f));
+        android.widget.LinearLayout box = new android.widget.LinearLayout(ctx);
+        box.addView(new android.widget.Switch(ctx), new android.widget.LinearLayout.LayoutParams(-2, -2));
+        row.addView(box, new android.widget.LinearLayout.LayoutParams(-2, -2));
+        android.app.Dialog d = new android.app.Dialog(ctx);
+        d.setContentView(row);
+        eq("weight, size and a wrapped box in a row", "{\"title\":null,\"cancelable\":true,\"view\":{\"key\":\"v0\",\"type\":\"row\",\"children\":["
+                + "{\"key\":\"v1\",\"type\":\"label\",\"text\":\"Torrentio\",\"size\":22,\"weight\":1.0},"
+                + "{\"key\":\"v2\",\"type\":\"row\",\"children\":[{\"key\":\"v3\",\"type\":\"switch\",\"text\":\"\",\"checked\":false}]}]}}",
+                MiniJson.encode(org.csweb.compat.ui.DialogProtocol.describe(d)));
+
+        android.widget.LinearLayout menu = new android.widget.LinearLayout(ctx);
+        for (String t : new String[] {"\uD83C\uDF10 Cloudflare Bypass", "\u25BC"}) {
+            android.widget.TextView v = new android.widget.TextView(ctx);
+            v.setText(t);
+            menu.addView(v);
+        }
+        menu.setOnClickListener(v -> {});
+        d.setContentView(menu);
+        eq("menu row in parts, the icon out of the title", true, MiniJson.encode(org.csweb.compat.ui.DialogProtocol.describe(d)).contains(
+                "\"icon\":\"\uD83C\uDF10\",\"title\":\"Cloudflare Bypass\",\"trail\":\"\u25BC\""));
     }
 
     public static void main(String[] args) throws Exception {
         resources();
         ui();
+        dialogLayout();
         settingsSheetViews();
         styledViews();
         settingsWidgets();
@@ -788,7 +819,7 @@ public final class CompatTest {
         d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
         d.show();
         eq("clickable row described as a button", "{\"title\":null,\"cancelable\":true,\"view\":{\"key\":\"v0\",\"type\":\"column\",\"children\":["
-                + "{\"key\":\"v1\",\"type\":\"button\",\"text\":\"Providers  60 / 63 on  \u25bc\"},"
+                + "{\"key\":\"v1\",\"type\":\"button\",\"text\":\"Providers  60 / 63 on  \u25bc\",\"title\":\"Providers\",\"detail\":\"60 / 63 on\",\"trail\":\"\u25bc\",\"fill\":true},"
                 + "{\"key\":\"v7\",\"type\":\"switch\",\"text\":\"Enabled\",\"checked\":false}]}}",
                 MiniJson.encode(org.csweb.compat.ui.DialogProtocol.describe(d)));
         org.csweb.compat.ui.DialogProtocol.answer(d, answer("{\"fields\":{\"v7\":true},\"click\":\"v1\"}"));
@@ -1040,7 +1071,7 @@ public final class CompatTest {
         String before = MiniJson.encode(android.os.Looper.runOnMain(() -> org.csweb.compat.ui.DialogProtocol.describe(sheet[0])));
         eq("hidden image left out", "{\"title\":null,\"cancelable\":true,\"view\":{\"key\":\"v0\",\"type\":\"column\",\"children\":["
                 + "{\"key\":\"v1\",\"type\":\"label\",\"text\":\"Click below to get a login code\"},"
-                + "{\"key\":\"v3\",\"type\":\"button\",\"text\":\"Get Login Code\"}]}}", before);
+                + "{\"key\":\"v3\",\"type\":\"button\",\"text\":\"Get Login Code\",\"fill\":true}]}}", before);
         android.os.Looper.runOnMain(() -> {
             org.csweb.compat.ui.DialogProtocol.answer(sheet[0], answer("{\"click\":\"v3\"}"));
             return null;
@@ -1052,7 +1083,7 @@ public final class CompatTest {
         eq("code, QR image and disabled button described", "{\"title\":null,\"cancelable\":true,\"view\":{\"key\":\"v0\",\"type\":\"column\",\"children\":["
                 + "{\"key\":\"v1\",\"type\":\"label\",\"text\":\"Enter this code at https://example.test/link: ABCD\"},"
                 + "{\"key\":\"v2\",\"type\":\"image\",\"mime\":\"image/png\",\"width\":4,\"height\":4,\"data\":\"" + data + "\"},"
-                + "{\"key\":\"v3\",\"enabled\":false,\"type\":\"button\",\"text\":\"Get Login Code\"}]}}", after);
+                + "{\"key\":\"v3\",\"enabled\":false,\"type\":\"button\",\"text\":\"Get Login Code\",\"fill\":true}]}}", after);
 
         // Kartoons wraps its controls in a MaterialCardView: a container, described as a column.
         com.google.android.material.card.MaterialCardView card = new com.google.android.material.card.MaterialCardView(ctx);
@@ -1134,7 +1165,7 @@ public final class CompatTest {
         sheet.show();
         String desc = MiniJson.encode(org.csweb.compat.ui.DialogProtocol.describe(sheet));
         eq("sheet described", "{\"title\":null,\"cancelable\":true,\"view\":{\"key\":\"v0\",\"type\":\"column\",\"children\":["
-                + "{\"key\":\"v1\",\"type\":\"button\",\"text\":\"Save\"},"
+                + "{\"key\":\"v1\",\"type\":\"button\",\"text\":\"Save\",\"fill\":true},"
                 + "{\"key\":\"v2\",\"type\":\"column\",\"children\":["
                 + "{\"key\":\"id" + a + "\",\"type\":\"checkbox\",\"text\":\"Sports\",\"checked\":false}]}]}}", desc);
         org.csweb.compat.ui.DialogProtocol.answer(sheet, answer("{\"fields\":{\"id" + a + "\":true},\"click\":\"v1\"}"));

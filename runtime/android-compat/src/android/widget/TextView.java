@@ -19,10 +19,21 @@ public class TextView extends View {
 
     public TextView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        readTextStyle(context, attrs, 0);
     }
 
     public TextView(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
+        readTextStyle(context, attrs, defStyleAttr);
+    }
+
+    /** textSize and textStyle from the layout or its style: the app draws headings larger and bold. */
+    private void readTextStyle(Context context, AttributeSet attrs, int defStyleAttr) {
+        if (attrs == null) return;
+        android.content.res.TypedArray a = context.obtainStyledAttributes(attrs, new int[] {0x01010095, 0x01010097}, defStyleAttr, 0);
+        if (a.hasValue(0)) paint.setTextSize(a.getDimensionPixelSize(0, (int) paint.getTextSize()));
+        if (a.hasValue(1)) typeface = android.graphics.Typeface.defaultFromStyle(a.getInt(1, 0));
+        a.recycle();
     }
 
     public CharSequence getText() {

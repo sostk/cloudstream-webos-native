@@ -129,10 +129,11 @@ public final class DialogProtocol {
             // A clickable row of labels (a section header that opens its section, a card): one button
             // named by its text. Its views are counted as index() counts them, so later keys stay the same.
             ViewGroup g = (ViewGroup) v;
-            StringBuilder text = new StringBuilder();
-            for (int i = 0; i < g.getChildCount(); i++) counter[0] += labelText(g.getChildAt(i), text);
+            List<String> texts = new ArrayList<>();
+            for (int i = 0; i < g.getChildCount(); i++) counter[0] += labelText(g.getChildAt(i), texts);
             m.put("type", "button");
-            m.put("text", text.length() == 0 ? (isBlank(v.getContentDescription()) ? "Button" : str(v.getContentDescription())) : text.toString());
+            m.put("text", texts.isEmpty() ? (isBlank(v.getContentDescription()) ? "Button" : str(v.getContentDescription())) : String.join("  ", texts));
+            putParts(m, texts);
         } else if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             boolean row = v instanceof LinearLayout && ((LinearLayout) v).getOrientation() == LinearLayout.HORIZONTAL;
@@ -145,8 +146,10 @@ public final class DialogProtocol {
                 // A check box or switch without text followed by a plain label (a RelativeLayout row of
                 // CheckBox + TextView, the label toggling the box): one labelled control, as a TV shows it.
                 View next = g.getChildAt(i + 1);
+                putWidth((Map<String, Object>) c, child, row);
                 if (child instanceof CompoundButton && isBlank(((TextView) child).getText()) && isLabel(next)) {
                     ((Map<String, Object>) c).put("text", str(((TextView) next).getText()));
+                    putWidth((Map<String, Object>) c, next, row);
                     counter[0]++;  // the label keeps its index, so keys stay those of index()
                     i++;
                 }
@@ -187,10 +190,66 @@ public final class DialogProtocol {
         } else if (v instanceof TextView) {
             m.put("type", "label");
             m.put("text", str(((TextView) v).getText()));
+            TextView t = (TextView) v;
+            putTextStyle(m, t.getTextSize() / t.getResources().getDisplayMetrics().scaledDensity,
+                    t.getTypeface() != null && t.getTypeface().isBold());
         } else {
             m.put("type", "space");
         }
         return m;
+    }
+
+    /**
+     * The width the plugin gave a view, where the app cannot tell: in a row its "weight" (its share of the
+     * room the others leave) or "fill" (all of it), in a column "fill" on a button drawn across it.
+     * Without either a view is as wide as its content.
+     */
+    private static void putWidth(Map<String, Object> m, View v, boolean row) {
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp == null) return;
+        float weight = lp instanceof LinearLayout.LayoutParams ? ((LinearLayout.LayoutParams) lp).weight : 0;
+        if (row && weight > 0) m.put("weight", (double) weight);
+        else if (lp.width == ViewGroup.LayoutParams.MATCH_PARENT && (row || "button".equals(m.get("type")))) m.put("fill", true);
+    }
+
+    /** A label's "size" in sp, unless it is TextView's own default, and "bold". */
+    static void putTextStyle(Map<String, Object> m, float sp, boolean bold) {
+        int size = Math.round(sp);
+        if (size > 0 && size != DEFAULT_SP) m.put("size", size);
+        if (bold) m.put("bold", true);
+    }
+
+    private static final int DEFAULT_SP = 15;
+
+    /**
+     * A button made of several texts (a menu row), in parts beside its whole "text": "title", "detail"
+     * (the texts after it), and the symbols around them, "icon" before and "trail" after (an arrow).
+     */
+    static void putParts(Map<String, Object> m, List<String> texts) {
+        if (texts.size() < 2) return;
+        List<String> rest = new ArrayList<>(texts);
+        String icon = isSymbol(rest.get(0)) ? rest.remove(0) : null;
+        String trail = !rest.isEmpty() && isSymbol(rest.get(rest.size() - 1)) ? rest.remove(rest.size() - 1) : null;
+        if (rest.isEmpty()) return;
+        String title = rest.remove(0);
+        int space = title.indexOf(' ');
+        if (icon == null && space > 0 && title.charAt(0) > 0x7f && isSymbol(title.substring(0, space))) {
+            icon = title.substring(0, space);  // "🌐 Cloudflare Bypass": the icon in the title's own text
+            title = title.substring(space + 1).trim();
+        }
+        if (icon != null) m.put("icon", icon);
+        m.put("title", title);
+        if (!rest.isEmpty()) m.put("detail", String.join("  ", rest));
+        if (trail != null) m.put("trail", trail);
+    }
+
+    /** One short sign without a letter or digit: an emoji, an arrow. */
+    private static boolean isSymbol(String s) {
+        // A loop, not codePoints().noneMatch(Character::isLetterOrDigit): the runtime's ART fails to link that.
+        for (int i = 0; i < s.length(); i += Character.charCount(s.codePointAt(i))) {
+            if (Character.isLetterOrDigit(s.codePointAt(i))) return false;
+        }
+        return s.length() <= 8;
     }
 
     /** An input, a button or anything else clickable inside a group, visible. */
@@ -204,14 +263,11 @@ public final class DialogProtocol {
         return false;
     }
 
-    /** Appends the visible text under `v` to `out` (two spaces apart); returns how many views index() counts there. */
-    private static int labelText(View v, StringBuilder out) {
+    /** Adds the visible texts under `v` to `out`; returns how many views index() counts there. */
+    private static int labelText(View v, List<String> out) {
         int n = 1;
         if (v.getVisibility() != View.VISIBLE) return n;
-        if (v instanceof TextView && !isBlank(((TextView) v).getText())) {
-            if (out.length() > 0) out.append("  ");
-            out.append(((TextView) v).getText().toString().trim());
-        }
+        if (v instanceof TextView && !isBlank(((TextView) v).getText())) out.add(((TextView) v).getText().toString().trim());
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) n += labelText(g.getChildAt(i), out);
