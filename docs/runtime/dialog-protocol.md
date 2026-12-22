@@ -150,10 +150,16 @@ Runtime → app, JSON lines on stdout:
 - A Compose screen is described from its semantics tree (what Android's accessibility services read):
   text as `label`, clickable nodes as `button`, toggleable ones as `switch`/`checkbox`/`toggle` (a radio
   button or tab is a `toggle`, on when selected), editable text as `text-field`, containers as `column` or
-  `row` (by the children's bounds; `"scrollable": true` when it scrolls). A row of labels and one unnamed
-  switch is that switch, named by the labels. Keys are `c<n>`, Compose's semantics ids, stable while the
-  node lives. Answers use Compose's own actions: `click` runs OnClick, a boolean field clicks a toggle whose
-  state differs, a string field runs SetText. An answer naming a `c<n>` node that is gone (the screen
+  `row` (by the children's bounds, unclipped, so a row half scrolled out is still a row; `"scrollable": true`
+  when it scrolls). A Compose `Row` without semantics of its own has no node: children of a column that
+  sit side by side on one line are grouped into a row keyed `c<n>-r<i>` (a header's back button, title and
+  Save). An unnamed switch, check box or toggle in a row is named by the row's labels: the control alone
+  when the row held only labels, else the row with the labels folded into it (a provider's check box beside
+  its Test button). A button drawn across its column has `"fill": true` and the app draws it so. Keys are
+  `c<n>`, Compose's semantics ids, stable while the node lives. Answers use Compose's own actions: `click`
+  runs OnClick, a boolean field clicks a toggle whose state differs, a string field runs SetText. A string
+  field equal to the text the field has is no change (the app answers with every field); new text for a
+  field the plugin made read-only is an error that says so. An answer naming a `c<n>` node that is gone (the screen
   changed since it was described) is not an error: a `compat` event says so and the screen is described
   again. Only what Compose has composed is described: a lazy list's items off screen are not.
 - A dialog may be described again with the same `dialog` id at any time: after an answer, or because
