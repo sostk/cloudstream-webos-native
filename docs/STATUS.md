@@ -51,7 +51,7 @@ on the PC; not yet run on the TV.
 - Focus in plugin dialogs took about 1.4 s a key on the TV (and 1.1 to 1.7 s on the PC): a dialog whose
   list fills it asked for a new layout on every layout, so every frame re-measured StreamPlay's settings
   and the repository page under them (about 1,000 views), 2 to 3 times. Fixed (440aff6): on the PC focus
-  now moves in about 3 ms; the dialog's heights are unchanged. Not yet checked on the TV.
+  now moves in about 3 ms; the dialog's heights are unchanged. On the TV: see the next entry.
 - Plugin settings slow to open and laggy (StreamPlay, CineStream): every layout re-measured the whole tree,
   page under the dialog included, about 7 times a view (7,423 measures, 175 to 264 ms in a PC debug build,
   3 times as a dialog opened), and every frame drew the whole repository page, rows scrolled off it too.
@@ -60,7 +60,11 @@ on the PC; not yet run on the TV.
   Phisher repository page: dialog focusable 100 ms after the plugin sends it (was 713 ms), worst frame under
   12 ms (was 537), frames with the dialog open 8 ms (were 20 to 40), draw calls 35 (were 314); screenshots
   byte-identical before and after. CineStream v487: dialog focusable 15 ms after it arrives, frames 5 ms.
-  Not yet checked on the TV.
+  On the TV (2026-12-23, CI package of c263cfb, StreamPlay v767 over the Phisher repository page, muted):
+  focus moves 4 to 6 ms after each Down (was about 1.4 s); the dialog is focusable 0.2 s after the plugin
+  sends it, the plugin itself takes 2.0 s from OK to sending it; a sub-page opens in 0.5 s and Back to the
+  main page takes 1.1 s; 35 draw calls a frame with the dialog open. Nothing was changed in the settings.
+  CineStream is not installed on the TV and was not checked there.
 - Not done: scrolling long Compose lists that compose only what is visible (LazyColumn: the TV app scrolls its
   own copy of what was composed; none of StreamPlay v766's 16 pages has one: each scrolls a column whose
   items are all composed, up to 80 on Provider Toggles, checked on the PC 2026-12-22), typing into StreamPlay's read-only text boxes (the plugin's choice; how it
