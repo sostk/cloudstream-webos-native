@@ -47,6 +47,14 @@ public final class Bundle {
         return s == null ? defaultValue : s;
     }
     public CharSequence getCharSequence(String key) { return get(key, CharSequence.class, null); }
+
+    public void putSize(String key, android.util.Size value) { values.put(key, value); }
+
+    public void putSizeF(String key, android.util.SizeF value) { values.put(key, value); }
+
+    public android.util.Size getSize(String key) { return get(key, android.util.Size.class, null); }
+
+    public android.util.SizeF getSizeF(String key) { return get(key, android.util.SizeF.class, null); }
     public Bundle getBundle(String key) { return get(key, Bundle.class, null); }
     public int getInt(String key) { return getInt(key, 0); }
     public int getInt(String key, int defaultValue) { return get(key, Integer.class, defaultValue); }
