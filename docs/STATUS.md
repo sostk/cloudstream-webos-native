@@ -36,8 +36,16 @@ on the PC; not yet run on the TV.
 - Regressions: all 40 distinct plugins of evidence/plugins give the same events as the last commit with their
   settings (8 show dialogs), no uncaught exceptions; CineStream's settings description unchanged. Compat tests
   356 (was 291), 0 compiler warnings. cloudstream.jar grows from 65 to 73 MB; median run 60 ms longer on the PC.
-- Not done: the TV (ARM speed of Compose is unknown), scrolling long Compose lists that compose only what is
-  visible (LazyColumn), the app's handling of these screens beyond the existing view types.
+- On the TV (2026-12-22, LG C1, webOS 6.5.3, CI package of 477c4a0, muted): Phisher repo added by deep link,
+  StreamPlay v766 installed, its settings open in under 4 s as a centred 1200 px window. The first try found
+  Provider Toggles failing to compose (android.util.Size, which Compose's saved state names) and, after that,
+  saving failing on the read-only search box; fixed (e27e70a, 7e5c97e, 1c5aa2d) with the layout the TV showed
+  (header in one row, each provider a named check box beside its Test button, d8a0387, 2abbb71). Then on the
+  TV: 2Embed unticked, saved, reopened as "74 / 75 enabled", ticked and saved back (75 / 75). No missing
+  classes in the runtime log. On the PC all 16 sub-pages of v766 open.
+- Not done: scrolling long Compose lists that compose only what is visible (LazyColumn: the TV app scrolls its
+  own copy of what was composed), typing into StreamPlay's read-only text boxes (the plugin's choice; how it
+  takes text on Android TV is not known), the stats rows (value and caption drawn far apart).
 
 ## Redesign (2026-12-16)
 The whole interface was redrawn to the approved mockups (docs/design/redesign/, dark theme): side menu,
