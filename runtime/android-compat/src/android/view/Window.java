@@ -56,22 +56,51 @@ public class Window {
     public boolean requestFeature(int featureId) {
         return true;
     }
-    private int flags, softInputMode, width = -2, height = -2, gravity;
+    // The window's attributes, as on Android the one record of its flags, size, gravity and dim; a
+    // dialog's window wraps its content until it is told otherwise.
+    private final WindowManager.LayoutParams attrs = new WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_APPLICATION, 0, 0);
     private Drawable background;
     private boolean decorFitsSystemWindows = true;
-    private float dimAmount = 0.6f;
 
-    public void addFlags(int flags) { this.flags |= flags; }
-    public void clearFlags(int flags) { this.flags &= ~flags; }
-    public void setFlags(int flags, int mask) { this.flags = (this.flags & ~mask) | (flags & mask); }
-    public int getFlags() { return flags; }
+    {
+        attrs.dimAmount = 0.6f;
+    }
+
+    public void addFlags(int flags) { attrs.flags |= flags; }
+    public void clearFlags(int flags) { attrs.flags &= ~flags; }
+    public void setFlags(int flags, int mask) { attrs.flags = (attrs.flags & ~mask) | (flags & mask); }
+    public int getFlags() { return attrs.flags; }
+
+    /** The window's attributes; changes count once given back to setAttributes, as on Android. */
+    public final WindowManager.LayoutParams getAttributes() { return attrs; }
+
+    public void setAttributes(WindowManager.LayoutParams a) {
+        if (a == attrs) return;
+        attrs.width = a.width;
+        attrs.height = a.height;
+        attrs.x = a.x;
+        attrs.y = a.y;
+        attrs.type = a.type;
+        attrs.flags = a.flags;
+        attrs.format = a.format;
+        attrs.gravity = a.gravity;
+        attrs.softInputMode = a.softInputMode;
+        attrs.windowAnimations = a.windowAnimations;
+        attrs.dimAmount = a.dimAmount;
+        attrs.alpha = a.alpha;
+        attrs.token = a.token;
+        attrs.layoutInDisplayCutoutMode = a.layoutInDisplayCutoutMode;
+        attrs.setTitle(a.getTitle());
+    }
+
+    public WindowManager getWindowManager() { return WindowManager.csweb(); }
 
     public int layoutWidth() {
-        return width;
+        return attrs.width;
     }
 
     public int layoutHeight() {
-        return height;
+        return attrs.height;
     }
 
     public interface Callback {
@@ -108,16 +137,16 @@ public class Window {
     public final Callback getCallback() { return callback; }
 
     public void setLayout(int width, int height) {
-        this.width = width;
-        this.height = height;
+        attrs.width = width;
+        attrs.height = height;
     }
 
     public void setBackgroundDrawable(Drawable drawable) { background = drawable; }
     public void setBackgroundDrawableResource(int resId) {}
-    public void setSoftInputMode(int mode) { softInputMode = mode; }
+    public void setSoftInputMode(int mode) { attrs.softInputMode = mode; }
     public void setDecorFitsSystemWindows(boolean fits) { decorFitsSystemWindows = fits; }
-    public void setGravity(int gravity) { this.gravity = gravity; }
-    public void setDimAmount(float amount) { dimAmount = amount; }
+    public void setGravity(int gravity) { attrs.gravity = gravity; }
+    public void setDimAmount(float amount) { attrs.dimAmount = amount; }
     public void setWindowAnimations(int resId) {}
     public void setStatusBarColor(int color) {}
     public void setNavigationBarColor(int color) {}
