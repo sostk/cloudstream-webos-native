@@ -232,7 +232,7 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog, bool in_ro
         const bool password = v.value("input", "") == "password";
         style_field(f);
         f.set_password(password);
-        f.set_width(in_row ? Dim::fill() : Dim::fixed(content_width_));
+        f.set_width(Dim::fill());  // its row's or column's width, inside the list's padding
         if (!password) f.set_text(text_of(v, "value"));
         else if (bool_of(v, "hasValue", false)) f.set_placeholder("(unchanged)");
         f.set_enabled(enabled);
@@ -266,6 +266,7 @@ void PluginDialogHost::build(View &parent, const json &v, int dialog, bool in_ro
             answer(dialog, {{"click", key}});
         }, 84);
         b.set_enabled(enabled);
+        if (!in_row && bool_of(v, "fill", false)) b.set_width(Dim::fill());  // drawn across its column by the plugin
         b.name = view_name(key);
     } else if (type == "space") {
         parent.add<View>().set_size(1, 16);
